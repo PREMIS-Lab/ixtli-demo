@@ -21,7 +21,7 @@ window.IXTLI_DEMO_TIMINGS = {
   ],
   "devices": {
     "gpu": {"label": "GPU", "description": "one NVIDIA A100 (40 GB) with three CPU cores, median of 30 test slides", "speed": 1},
-    "cpu": {"label": "CPU", "description": "three cores of an Intel Xeon Silver 4214R, float32, median of 5 test slides", "speed": 150}
+    "cpu": {"label": "CPU", "description": "three cores of an Intel Xeon Silver 4214R, float32, median of 5 test slides", "speed": 600}
   },
   "dataset": {
     "label": "TCGA-BRCA ER",

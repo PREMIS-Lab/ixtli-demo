@@ -6,7 +6,7 @@ Interactive companion page for a MIDL 2027 submission on Ixtli, thumbnail-guided
 
 The page is one panel on TCGA-BRCA ER:
 
-- **Race.** Replays the median time per slide that the paper measured for each method, on one A100 GPU (real time) or on three CPU cores (150x faster), with the megabytes each method reads per slide and its test AUROC. The race stops when Ixtli has classified the slide; the other methods show how far they got.
+- **Race.** Replays the median time per slide that the paper measured for each method, on one A100 GPU (real time) or on three CPU cores (600x faster), with the megabytes each method reads per slide and its test AUROC. The clock follows Ixtli and stops when it has classified the slide; the other methods keep running, each with its own counter, until their own time.
 - **Ixtli on one slide.** Above the race, Ixtli runs on a real TCGA-BRCA test slide through the same seconds: the thumbnail and its U-Net score map, the draw of 256 tiles, the 256 tiles read and encoded in 4 batches of 64 as in the benchmark (tile mosaic and CONCH v1.5 feature matrix), attention pooling and the prediction. Pointing at a tile shows it with its 768-value feature.
 
 Nothing runs in the browser: every number and image is precomputed. The page is plain HTML, CSS and JavaScript with no dependencies and no requests to other sites.
@@ -28,7 +28,7 @@ tests/e2e/                  browser tests (Playwright)
 
 The data files are plain JSON behind a `window.X =` prefix, loaded as classic scripts, so the page also works in a sandboxed origin where `fetch` of its own files is blocked.
 
-URL options: `#device=cpu` starts on the CPU race, `#end` shows the end of the race (when Ixtli is done), `#t=4.2` stops the race at 4.2 s.
+URL options: `#device=cpu` starts on the CPU race, `#end` shows the end of the race, `#t=4.2` stops the race at 4.2 s.
 
 ## Run it locally
 

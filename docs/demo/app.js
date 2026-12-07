@@ -83,11 +83,22 @@
   function setClass(node, name, on) { if (node.classList.contains(name) !== on) node.classList.toggle(name, on); }
 
   // ---------- race ----------
-  // The race runs until Ixtli has classified the slide; the other methods show how far they got.
+  // The clock follows Ixtli and stops when it has classified the slide; the other methods
+  // keep running, each with its own counter, until their own time.
   var state = { device: 'gpu', t: 0, running: false, last: null, pinned: null, hover: null };
 
   function methods() { return D.times[state.device].methods; }
-  function raceEnd() { return methods().ixtli256.total; }
+  function ixtliEnd() { return methods().ixtli256.total; }
+  function raceEnd() {
+    var m = methods(), end = 0;
+    for (var k in m) end = Math.max(end, m[k].total);
+    return end;
+  }
+  function running(t) {
+    // A counter that is still running: tenths of a second on the GPU, h:mm:ss on the CPU.
+    if (state.device === 'cpu') return hms(t);
+    return t < 60 ? t.toFixed(1) + ' s' : Math.floor(t / 60) + ' min ' + Math.floor(t % 60) + ' s';
+  }
 
   function buildControls() {
     var seg = $('race-device');
@@ -104,12 +115,16 @@
       updateButtons();
       requestAnimationFrame(tick);
     });
+    $('race-end').addEventListener('click', function () {
+      state.running = false; state.t = raceEnd(); paint(); updateButtons();
+    });
     $('race-reset').addEventListener('click', function () { state.pinned = null; resetRace(); });
   }
 
   function updateButtons() {
     var done = state.t >= raceEnd();
     $('race-start').textContent = state.running ? 'Pause' : (done ? 'Replay' : (state.t > 0 ? 'Resume' : 'Start'));
+    $('race-end').disabled = done;
     var btns = $('race-device').querySelectorAll('button');
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-checked', btns[i].getAttribute('data-device') === state.device ? 'true' : 'false');
@@ -174,7 +189,7 @@
   }
 
   function paint() {
-    var lanes = $('race-lanes').children, over = state.t >= raceEnd();
+    var lanes = $('race-lanes').children;
     for (var i = 0; i < lanes.length; i++) {
       var lane = lanes[i], v = methods()[T.methods[i].key], status = lane.querySelector('.lane-status');
       if (!v) { status.textContent = 'not measured'; continue; }
@@ -182,15 +197,12 @@
       lane.querySelector('.cover').style.width = ((1 - p) * 100) + '%';
       var done = p >= 1;
       lane.classList.toggle('done', done);
-      lane.classList.toggle('behind', over && !done);
-      var text = done || over ? duration(v.total) : '';
+      var text = done ? duration(v.total) : (state.t > 0 ? running(state.t) : '');
       if (status.textContent !== text) status.textContent = text;
     }
-    var clock;
-    if (over) clock = duration(raceEnd());
-    else if (state.device === 'cpu') clock = hms(state.t);
-    else clock = state.t.toFixed(1) + ' s';
-    $('race-clock').textContent = clock;
+    var stopped = state.t >= ixtliEnd();
+    $('race-clock').textContent = stopped ? duration(ixtliEnd()) : running(state.t);
+    setClass($('race-clock'), 'stopped', stopped);
     paintPipeline(state.t);
   }
 

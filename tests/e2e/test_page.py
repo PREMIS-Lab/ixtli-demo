@@ -88,15 +88,21 @@ def test_auroc_and_megabytes_show_from_the_start(server, browser):
     ctx.close()
 
 
-def test_gpu_race_stops_when_ixtli_is_done(server, browser):
+def test_clock_stops_with_ixtli_and_the_others_keep_running(server, browser):
     ctx, page, problems, _ = open_page(browser, server)
     assert page.inner_text('#race-scale') == 'real time'
     page.click('#race-start')
     page.wait_for_timeout(1500)
     assert 'done' in page.locator('.lane[data-method="thumbcnn"]').get_attribute('class')
     assert 'done' not in page.locator('.lane[data-method="ixtli256"]').get_attribute('class')
-    page.wait_for_function("document.getElementById('race-start').textContent === 'Replay'", timeout=15000)
+    page.wait_for_function("document.getElementById('race-clock').classList.contains('stopped')", timeout=15000)
+    page.wait_for_timeout(1200)
     assert page.inner_text('#race-clock') == '8.55 s'
+    assert page.inner_text('#race-start') == 'Pause'
+    full = page.inner_text('.lane[data-method="full"] .lane-status')
+    assert re.fullmatch(r'\d+\.\d s', full) and 9 < float(full.split()[0]) < 185
+    assert 'done' not in page.locator('.lane[data-method="full"]').get_attribute('class')
+    page.click('#race-end')
     gpu = load('timings.js', 'IXTLI_DEMO_TIMINGS')['dataset']['times']['gpu']['methods']
     expected = {'ixtli256': '8.55 s', 'ats': '8.33 s', 'zoommil': '35.7 s', 'hdmil': '43.0 s',
                 'admil': '120 s', 'eagle': '159 s', 'lrmil': '50.7 s', 'full': '185 s', 'thumbcnn': '0.636 s'}
@@ -104,21 +110,24 @@ def test_gpu_race_stops_when_ixtli_is_done(server, browser):
         assert gpu[key]['total'] == float(text.split()[0])
         lane = page.locator(f'.lane[data-method="{key}"]')
         assert lane.locator('.lane-status').inner_text() == text
-        assert ('done' in lane.get_attribute('class')) == (gpu[key]['total'] <= 8.55)
-    width = page.evaluate("parseFloat(document.querySelector('.lane[data-method=\"full\"] .cover').style.width)")
-    assert abs(width - 100 * (1 - 8.55 / 185)) < 0.01
+        assert 'done' in lane.get_attribute('class')
+    assert page.inner_text('#race-clock') == '8.55 s'
+    assert page.inner_text('#race-start') == 'Replay'
     assert problems == []
     ctx.close()
 
 
 def test_cpu_race_is_scaled(server, browser):
     ctx, page, problems, _ = open_page(browser, server + '#device=cpu&end')
-    assert '150' in page.inner_text('#race-scale')
+    assert '600' in page.inner_text('#race-scale')
     assert page.inner_text('#race-clock') == '21 min 7 s'
     assert page.inner_text('.lane[data-method="full"] .lane-status') == '22 h 55 min'
     assert page.inner_text('.lane[data-method="thumbcnn"] .lane-status') == '1.99 s'
-    assert 'done' in page.locator('.lane[data-method="thumbcnn"]').get_attribute('class')
-    assert page.locator('.lane.na').count() == 0
+    assert page.locator('.lane.done').count() == 9
+    ctx.close()
+    ctx, page, problems, _ = open_page(browser, server + '#device=cpu&t=5000')
+    assert page.inner_text('#race-clock') == '21 min 7 s'
+    assert page.inner_text('.lane[data-method="full"] .lane-status') == '1:23:20'
     assert problems == []
     ctx.close()
 
