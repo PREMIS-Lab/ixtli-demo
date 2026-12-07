@@ -83,6 +83,7 @@ def test_auroc_and_megabytes_show_from_the_start(server, browser):
         assert page.inner_text(f'{lane} .mb-val') == mb
         assert page.inner_text(f'{lane} .lane-status') == ''
     assert page.inner_text('#race-clock') == '0.0 s'
+    assert page.locator('script[src*="?v="]').count() == 3     # cache busting on GitHub Pages
     assert problems == []
     assert hosts == {server.split('/')[2]}
     ctx.close()
