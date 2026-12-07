@@ -108,6 +108,7 @@ button {
   border: 1px solid var(--axis); border-radius: 8px; padding: 6px 14px; min-height: 36px; cursor: pointer;
 }
 button:hover { border-color: var(--ink-2); }
+button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; min-width: 84px; }
 .segmented { display: inline-flex; border: 1px solid var(--axis); border-radius: 8px; overflow: hidden; }
@@ -116,6 +117,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .segmented button[aria-checked="true"] { background: var(--ink); color: var(--surface); }
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 #race-clock { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#race-clock.stopped { color: var(--good); }
 .clock-label { color: var(--ink-2); font-size: 0.8rem; }
 
 /* pipeline panel */
@@ -196,7 +198,7 @@ canvas.vec { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; bor
 .mb-val { white-space: nowrap; }
 .lane-status { font-size: 0.88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lane.done .lane-status { font-weight: 700; }
-.lane.behind .lane-status { color: var(--ink-2); }
+.lane:not(.done) .lane-status { color: var(--ink-2); }
 .lane-auroc { font-variant-numeric: tabular-nums; font-size: 0.92rem; }
 .lane-auroc .k { display: none; }
 .lane.na .track { background: repeating-linear-gradient(135deg, var(--track) 0 6px, transparent 6px 12px); }
