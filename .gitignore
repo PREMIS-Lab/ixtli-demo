@@ -1,0 +1,5 @@
+screenshots/
+tests/fixtures/slides.js
+tests/fixtures/synthetic/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,37 @@
+name: demo
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: |
+          pip install pytest playwright pillow
+          playwright install --with-deps chromium
+      - name: Validate the shipped data
+        run: python tools/validate_data.py
+      - name: Validate the test fixture
+        run: |
+          python tests/fixtures/make_fixture.py
+          python tools/validate_data.py --slides tests/fixtures/slides.js --root-map demo/fixture=tests/fixtures
+      - name: Browser tests
+        run: pytest -q tests/e2e
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore
