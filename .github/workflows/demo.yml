@@ -20,12 +20,8 @@ jobs:
         run: |
           pip install pytest playwright pillow
           playwright install --with-deps chromium
-      - name: Validate the shipped data
+      - name: Validate the data
         run: python tools/validate_data.py
-      - name: Validate the test fixture
-        run: |
-          python tests/fixtures/make_fixture.py
-          python tools/validate_data.py --slides tests/fixtures/slides.js --root-map demo/fixture=tests/fixtures
       - name: Browser tests
         run: pytest -q tests/e2e
       - name: Screenshots

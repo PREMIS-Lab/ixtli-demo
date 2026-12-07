@@ -1,7 +1,6 @@
 """Browser tests of the page under the sandbox CSP of tools/serve.py.
 
     pip install pytest playwright pillow && playwright install chromium
-    python tests/fixtures/make_fixture.py
     pytest tests/e2e
 """
 import json
@@ -24,10 +23,10 @@ def free_port():
         return s.getsockname()[1]
 
 
-def start(fixture):
+def start():
     port = free_port()
-    cmd = [sys.executable, os.path.join(ROOT, 'tools', 'serve.py'), '--port', str(port)] + (['--fixture'] if fixture else [])
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, 'tools', 'serve.py'), '--port', str(port)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
             socket.create_connection(('127.0.0.1', port), timeout=0.1).close()
@@ -38,24 +37,22 @@ def start(fixture):
 
 
 @pytest.fixture(scope='module')
-def servers():
-    plain, url = start(False)
-    fix, fix_url = start(True)
-    yield url, fix_url
-    plain.terminate()
-    fix.terminate()
+def server():
+    proc, url = start()
+    yield url
+    proc.terminate()
 
 
 @pytest.fixture(scope='module')
 def browser():
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(channel=os.environ.get('PW_CHANNEL') or None)
         yield b
         b.close()
 
 
-def timings():
-    text = open(os.path.join(ROOT, 'docs', 'demo', 'data', 'timings.js')).read()
+def load(name, var):
+    text = open(os.path.join(ROOT, 'docs', 'demo', 'data', name)).read()
     return json.loads(re.search(r'=\s*(.*);', text, re.S).group(1))
 
 
@@ -71,16 +68,36 @@ def open_page(browser, url, width=1440, scheme='light'):
     return ctx, page, problems, hosts
 
 
-def test_gpu_race_shows_the_paper_times(servers, browser):
-    url, _ = servers
-    ctx, page, problems, hosts = open_page(browser, url)
+def test_auroc_and_megabytes_show_from_the_start(server, browser):
+    ctx, page, problems, hosts = open_page(browser, server)
+    d = load('timings.js', 'IXTLI_DEMO_TIMINGS')['dataset']
+    assert page.locator('#race-dataset').count() == 0
+    assert page.locator('#summary, #explorer').count() == 0
+    expected = {'ixtli256': ('0.901', '27.5 MB'), 'ixtli4': ('0.871', '\u2248 5 MB*'), 'ats': ('0.880', '27.5 MB'),
+                'zoommil': ('0.891', '143 MB'), 'hdmil': ('0.859', '612 MB'), 'admil': ('0.876', '751 MB'),
+                'eagle': ('0.872', '751 MB'), 'lrmil': ('0.894', '142 MB'), 'full': ('0.900', '751 MB'),
+                'thumbcnn': ('0.646', '4.59 MB')}
+    for key, (auroc, mb) in expected.items():
+        lane = f'.lane[data-method="{key}"]'
+        assert page.inner_text(f'{lane} .lane-auroc .v') == auroc
+        assert d['auroc'][key] == float(auroc)
+        assert page.inner_text(f'{lane} .mb-val') == mb
+        assert page.inner_text(f'{lane} .lane-status') == ''
+    assert page.inner_text('#race-clock') == '0.0 s'
+    assert problems == []
+    assert hosts == {server.split('/')[2]}
+    ctx.close()
+
+
+def test_gpu_race_shows_the_paper_times(server, browser):
+    ctx, page, problems, _ = open_page(browser, server)
     assert page.inner_text('#race-scale').startswith('Real time')
     page.click('#race-start')
     page.wait_for_timeout(1500)
-    assert page.locator('.lane[data-method="ixtli4"]').get_attribute('class').find('done') >= 0
+    assert 'done' in page.locator('.lane[data-method="ixtli4"]').get_attribute('class')
     assert 'done' not in page.locator('.lane[data-method="full"]').get_attribute('class')
     page.click('#race-end')
-    gpu = timings()['datasets'][0]['times']['gpu']['methods']
+    gpu = load('timings.js', 'IXTLI_DEMO_TIMINGS')['dataset']['times']['gpu']['methods']
     expected = {'ixtli256': '8.55 s', 'ats': '8.33 s', 'zoommil': '35.7 s', 'hdmil': '43.0 s',
                 'admil': '120 s', 'eagle': '159 s', 'lrmil': '50.7 s', 'full': '185 s', 'thumbcnn': '0.636 s'}
     for key, text in expected.items():
@@ -88,59 +105,55 @@ def test_gpu_race_shows_the_paper_times(servers, browser):
         assert page.inner_text(f'.lane[data-method="{key}"] .time') == text
     assert '21.6x faster than full bag' in page.inner_text('.lane[data-method="ixtli256"] .lane-status')
     assert problems == []
-    assert hosts == {url.split('/')[2]}
     ctx.close()
 
 
-def test_cpu_race_is_scaled(servers, browser):
-    url, _ = servers
-    ctx, page, problems, _ = open_page(browser, url + '#device=cpu&end')
+def test_cpu_race_is_scaled(server, browser):
+    ctx, page, problems, _ = open_page(browser, server + '#device=cpu&end')
     assert '600x' in page.inner_text('#race-scale')
     assert re.fullmatch(r'\d+:\d\d:\d\d', page.inner_text('#race-clock'))
     assert page.inner_text('.lane[data-method="full"] .time') == '22 h 55 min'
     assert '82,509 s' in page.inner_text('.lane[data-method="full"] .lane-status')
     assert page.inner_text('.lane[data-method="ixtli4"] .lane-status') == 'not measured'
+    assert page.inner_text('.lane[data-method="ixtli4"] .lane-auroc .v') == '0.871'
     assert problems == []
     ctx.close()
 
 
-def test_rounded_dataset_has_no_cpu(servers, browser):
-    url, _ = servers
-    ctx, page, problems, _ = open_page(browser, url)
-    page.select_option('#race-dataset', 'cam17')
-    assert page.locator('#race-device button[data-device="cpu"]').is_disabled()
-    page.click('#race-end')
-    assert page.inner_text('.lane[data-method="ixtli256"] .time') == '11 s'
-    assert 'rounded' in page.inner_text('#race-caption')
+def test_pipeline_follows_ixtli(server, browser):
+    p = load('pipeline.js', 'IXTLI_DEMO_PIPELINE')
+    ctx, page, problems, _ = open_page(browser, server)
+    assert page.locator('#pipe-stage circle').count() == p['k'] + 2       # tiles and the two rings
+    assert 'drawn' not in page.get_attribute('#pipe-stage .boxes', 'class')
+    assert page.inner_text('#pipe-steps').count('\n') >= 3
+    assert 'Waiting' in page.inner_text('.verdict')
+    ctx.close()
+
+    ctx, page, problems, _ = open_page(browser, server + '#t=4.2')       # reading tiles
+    assert 'drawn' in page.get_attribute('#pipe-stage .boxes', 'class')
+    n = page.locator('#pipe-stage circle.read').count()
+    assert 0 < n < p['k']
+    assert f'Read {n} of {p["k"]}' in page.inner_text('#pipe-count')
+    assert 'active' in page.locator('#pipe-steps li').nth(1).get_attribute('class')
+    assert page.get_attribute('.tile-pic img', 'src').startswith('demo/ixtli/tile_')
+    assert page.inner_text('#pipe-class .verdict') == 'Waiting for the tile features.'
+    ctx.close()
+
+    ctx, page, problems, _ = open_page(browser, server + '#end')
+    assert 'attend' in page.get_attribute('#pipe-stage .boxes', 'class')
+    assert page.inner_text('#pipe-class .verdict') == 'Predicted ER+ at 8.55 s. True label ER+: correct.'
+    assert page.inner_text('#pipe-class .prob-row >> nth=1').split()[-1] == f'{p["probabilities"][1] * 100:.1f}%'
+    page.click('#pipe-crops button >> nth=2')
+    assert page.get_attribute('.tile-pic img', 'src') == p['crops'][2]['src']
+    assert page.locator('#pipe-steps li.done').count() == 4
     assert problems == []
     ctx.close()
 
 
-def test_explorer_empty_then_fixture(servers, browser):
-    url, fix_url = servers
-    ctx, page, problems, _ = open_page(browser, url)
-    assert 'being added' in page.inner_text('#explorer-body')
-    ctx.close()
-    ctx, page, problems, _ = open_page(browser, fix_url)
-    assert page.locator('.stage .tile-box').count() == 256
-    assert page.locator('.stage .heat').count() == 1
-    page.uncheck('.toggles input[type=checkbox]')
-    assert page.locator('.stage .heat').count() == 0
-    page.click('.toggles button:has-text("4 tiles")')
-    assert page.locator('.stage .tile-box').count() == 4
-    assert 'Wrong.' in page.inner_text('.verdict')
-    page.locator('.tile-box.has-crop').first.click(force=True)
-    assert page.locator('.side img.crop').count() == 1
-    page.click('text=Replay this slide')
-    assert 'SYNTHETIC-0001' in page.inner_text('#race-override')
-    assert problems == []
-    ctx.close()
-
-
-@pytest.mark.parametrize('width,scheme', [(390, 'light'), (390, 'dark'), (1440, 'dark')])
-def test_layout_has_no_horizontal_scroll(servers, browser, width, scheme):
-    _, fix_url = servers
-    ctx, page, problems, _ = open_page(browser, fix_url + '#end', width=width, scheme=scheme)
+@pytest.mark.parametrize('width,scheme', [(390, 'light'), (390, 'dark'), (1440, 'dark'), (1440, 'light')])
+def test_layout_has_no_horizontal_scroll(server, browser, width, scheme):
+    ctx, page, problems, _ = open_page(browser, server + '#end', width=width, scheme=scheme)
+    page.wait_for_timeout(800)
     assert page.evaluate('document.documentElement.scrollWidth') <= width
     os.makedirs(os.path.join(ROOT, 'screenshots'), exist_ok=True)
     page.screenshot(path=os.path.join(ROOT, 'screenshots', f'page_{width}_{scheme}.png'), full_page=True)
