@@ -1,13 +1,11 @@
 """Check the demo's data files before publishing.
 
-    python tools/validate_data.py                      # the shipped data
-    python tools/validate_data.py --slides tests/fixtures/slides.js --root-map demo/fixture=tests/fixtures
+    python tools/validate_data.py
 
-Checks timings.js and slides.js against the format app.js reads, that every image a slide
-names exists, is below 300 KB and carries no EXIF, and that docs/demo stays below 8 MB.
-Exit code 1 on any problem.
+Checks timings.js and pipeline.js against the format app.js reads, that every image the
+pipeline names exists, is below 300 KB and carries no EXIF, and that docs/demo stays below
+8 MB. Exit code 1 on any problem.
 """
-import argparse
 import json
 import os
 import re
@@ -43,46 +41,46 @@ def check_timings(t):
     methods = {m['key'] for m in t.get('methods', [])}
     if not methods:
         fail('timings: no methods')
-    for d in t.get('datasets', []):
-        for key in ('key', 'label', 'task', 'precision', 'auroc', 'times', 'auroc_source'):
-            if key not in d:
-                fail(f'timings dataset {d.get("key")}: missing {key}')
-        for m in d.get('auroc', {}):
+    d = t.get('dataset', {})
+    for key in ('label', 'task', 'auroc', 'auroc_source', 'mb', 'mb_source', 'times'):
+        if key not in d:
+            fail(f'timings dataset: missing {key}')
+    for block in ('auroc', 'mb'):
+        for m, v in d.get(block, {}).items():
             if m not in methods:
-                fail(f'timings {d.get("key")}: AUROC for unknown method {m}')
-        for dev, block in d.get('times', {}).items():
-            if dev not in t.get('devices', {}):
-                fail(f'timings {d["key"]}: unknown device {dev}')
-            if not block.get('source'):
-                fail(f'timings {d["key"]}/{dev}: missing source')
-            for m, v in block.get('methods', {}).items():
-                check_time(f'timings {d["key"]}/{dev}/{m}', m, v, methods)
+                fail(f'timings {block}: unknown method {m}')
+            if v is not None and (not isinstance(v, (int, float)) or v <= 0):
+                fail(f'timings {block}/{m}: must be a positive number or null')
+    for m in d.get('mb_estimated', {}):
+        if m not in d.get('mb', {}):
+            fail(f'timings mb_estimated: {m} has no mb value')
+    if 'gpu' not in d.get('times', {}) or 'ixtli256' not in d['times']['gpu'].get('methods', {}):
+        fail('timings: the pipeline panel needs the GPU stages of ixtli256')
+    elif set(d['times']['gpu']['methods']['ixtli256'].get('stages', {})) != STAGES:
+        fail('timings: ixtli256 on the GPU needs every stage')
+    for dev, block in d.get('times', {}).items():
+        if dev not in t.get('devices', {}):
+            fail(f'timings: unknown device {dev}')
+        if not block.get('source'):
+            fail(f'timings {dev}: missing source')
+        for m, v in block.get('methods', {}).items():
+            where = f'timings {dev}/{m}'
+            if m not in methods:
+                fail(f'{where}: unknown method')
+            if not isinstance(v.get('total'), (int, float)) or v['total'] <= 0:
+                fail(f'{where}: total must be a positive number')
+            for k, x in v.get('stages', {}).items():
+                if k not in STAGES:
+                    fail(f'{where}: unknown stage {k}')
+                if not isinstance(x, (int, float)) or x < 0:
+                    fail(f'{where}: stage {k} must be a number >= 0')
 
 
-def check_time(where, m, v, methods):
-    if m not in methods:
-        fail(f'{where}: unknown method')
-    if not isinstance(v.get('total'), (int, float)) or v['total'] <= 0:
-        fail(f'{where}: total must be a positive number')
-    for k, x in v.get('stages', {}).items():
-        if k not in STAGES:
-            fail(f'{where}: unknown stage {k}')
-        if not isinstance(x, (int, float)) or x < 0:
-            fail(f'{where}: stage {k} must be a number >= 0')
-
-
-def resolve(src, root_map):
-    for prefix, folder in root_map.items():
-        if src.startswith(prefix + '/'):
-            return os.path.join(ROOT, folder, src[len(prefix) + 1:])
-    return os.path.join(DOCS, src)
-
-
-def check_image(where, src, root_map):
+def check_image(where, src):
     if src.startswith('/') or '://' in src or '..' in src.split('/'):
         fail(f'{where}: {src} must be a relative path inside docs/')
         return
-    path = resolve(src, root_map)
+    path = os.path.join(DOCS, src)
     if not os.path.isfile(path):
         fail(f'{where}: {src} does not exist')
         return
@@ -106,58 +104,46 @@ def check_box(where, b):
         fail(f'{where}: box {b} outside [0, 1] or empty')
 
 
-def check_slides(slides, methods, root_map):
-    if not isinstance(slides, list):
-        fail('slides: expected a list')
+def check_pipeline(p):
+    for k in ('slide_id', 'classes', 'label', 'n_tiles', 'k', 'run', 'thumbnail', 'score_map', 'boxes',
+              'attention', 'probabilities', 'crops', 'slide_vector'):
+        if k not in p:
+            fail(f'pipeline: missing {k}')
+    if errors:
         return
-    keys = set()
-    for s in slides:
-        where = f'slide {s.get("key")}'
-        for k in ('key', 'dataset', 'slide_id', 'source', 'task', 'classes', 'label', 'n_tiles',
-                  'thumbnail', 'budgets', 'run'):
-            if k not in s:
-                fail(f'{where}: missing {k}')
-        if s.get('key') in keys:
-            fail(f'{where}: duplicate key')
-        keys.add(s.get('key'))
-        classes = s.get('classes', [])
-        if not isinstance(s.get('label'), int) or not 0 <= s.get('label', -1) < len(classes):
-            fail(f'{where}: label must index classes')
-        th = s.get('thumbnail', {})
-        check_image(where, th.get('src', ''), root_map)
-        if s.get('score_map'):
-            check_image(where, s['score_map'], root_map)
-        for k, b in s.get('budgets', {}).items():
-            p = b.get('probabilities', [])
-            if len(p) != len(classes) or abs(sum(p) - 1) > 1e-3:
-                fail(f'{where} k={k}: probabilities must have one value per class and sum to 1')
-            if not k.isdigit() or len(b.get('boxes', [])) != int(k):
-                fail(f'{where} k={k}: expected {k} boxes, found {len(b.get("boxes", []))}')
-            for box in b.get('boxes', []):
-                check_box(f'{where} k={k}', box)
-        for c in s.get('crops', []):
-            check_image(where, c.get('src', ''), root_map)
-            check_box(f'{where} crop', c.get('box'))
-        for dev, ms in (s.get('timings') or {}).items():
-            for m, v in ms.items():
-                check_time(f'{where} timings/{dev}/{m}', m, v, methods)
+    classes = p['classes']
+    if not isinstance(p['label'], int) or not 0 <= p['label'] < len(classes):
+        fail('pipeline: label must index classes')
+    check_image('pipeline thumbnail', p['thumbnail'].get('src', ''))
+    check_image('pipeline score map', p['score_map'])
+    k = p['k']
+    if len(p['boxes']) != k or len(p['attention']) != k:
+        fail(f'pipeline: expected {k} boxes and {k} attention weights')
+    for b in p['boxes']:
+        check_box('pipeline', b)
+    if abs(sum(p['attention']) - 1) > 1e-3 or min(p['attention']) < 0:
+        fail('pipeline: attention must be weights >= 0 that sum to 1')
+    if len(p['probabilities']) != len(classes) or abs(sum(p['probabilities']) - 1) > 1e-3:
+        fail('pipeline: probabilities must have one value per class and sum to 1')
+    if not 0 < k <= p['n_tiles']:
+        fail('pipeline: k must be between 1 and n_tiles')
+    dims = {len(c.get('features', [])) for c in p['crops']}
+    if len(dims) != 1 or not dims.pop():
+        fail('pipeline: every crop needs a feature vector of the same length')
+    for c in p['crops']:
+        check_image('pipeline crop', c.get('src', ''))
+        check_box('pipeline crop', c.get('box'))
+        if c.get('box') not in p['boxes']:
+            fail(f'pipeline crop {c.get("rank")}: its box is not one of the drawn boxes')
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--timings', default=os.path.join(DOCS, 'demo', 'data', 'timings.js'))
-    ap.add_argument('--slides', default=os.path.join(DOCS, 'demo', 'data', 'slides.js'))
-    ap.add_argument('--root-map', action='append', default=[],
-                    help='prefix=folder: resolve image paths under prefix from folder (relative to the repository)')
-    args = ap.parse_args()
-    root_map = dict(x.split('=', 1) for x in args.root_map)
-
-    t = load_js(args.timings, 'IXTLI_DEMO_TIMINGS')
+    t = load_js(os.path.join(DOCS, 'demo', 'data', 'timings.js'), 'IXTLI_DEMO_TIMINGS')
     if t:
         check_timings(t)
-    s = load_js(args.slides, 'IXTLI_DEMO_SLIDES')
-    if s is not None:
-        check_slides(s, {m['key'] for m in (t or {}).get('methods', [])}, root_map)
+    p = load_js(os.path.join(DOCS, 'demo', 'data', 'pipeline.js'), 'IXTLI_DEMO_PIPELINE')
+    if p:
+        check_pipeline(p)
     total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(os.path.join(DOCS, 'demo')) for f in fs)
     if total > MAX_DEMO:
         fail(f'docs/demo is {total / 1e6:.1f} MB, above 8 MB')
@@ -165,7 +151,7 @@ def main():
     if errors:
         print('\n'.join(errors))
         sys.exit(1)
-    print(f'ok: {len(s or [])} slides, docs/demo {total / 1e6:.2f} MB')
+    print(f'ok: docs/demo {total / 1e6:.2f} MB')
 
 
 if __name__ == '__main__':

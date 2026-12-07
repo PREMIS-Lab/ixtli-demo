@@ -32,89 +32,43 @@ window.IXTLI_DEMO_TIMINGS = {
       "speed": 600
     }
   },
-  "datasets": [
-    {
-      "key": "brca",
-      "label": "TCGA-BRCA ER",
-      "task": "ER status from H&E",
-      "precision": "exact",
-      "auroc_source": "Table 1 of the submission: mean test AUROC over ten folds.",
-      "auroc": {
-        "ixtli256": 0.901, "ixtli4": null, "ats": 0.880, "zoommil": 0.891, "hdmil": 0.859,
-        "admil": 0.876, "eagle": 0.872, "lrmil": 0.894, "full": 0.900, "thumbcnn": 0.646
-      },
-      "times": {
-        "gpu": {
-          "source": "Fig. 4 (totals) and Fig. E.1 (median of each stage) of the submission.",
-          "methods": {
-            "ixtli256": {"total": 8.55, "stages": {"open": 0.262, "thumbnail": 0.563, "lowres": 0, "selector": 0.018, "tile_read": 6.31, "encoder": 1.28, "aggregator": 0.001}},
-            "ixtli4": {"total": 0.986, "stages": {"open": 0.075, "thumbnail": 0.462, "lowres": 0, "selector": 0.013, "tile_read": 0.208, "encoder": 0.038, "aggregator": 0.001}},
-            "ats": {"total": 8.33, "stages": {"open": 0.061, "thumbnail": 0.583, "lowres": 0, "selector": 0.037, "tile_read": 6.00, "encoder": 1.26, "aggregator": 0.001}},
-            "zoommil": {"total": 35.7, "stages": {"open": 0.059, "thumbnail": 0, "lowres": 0, "selector": 0, "tile_read": 27.0, "encoder": 8.65, "aggregator": 0.004}},
-            "hdmil": {"total": 43.0, "stages": {"open": 0.072, "thumbnail": 0, "lowres": 2.18, "selector": 0.750, "tile_read": 25.4, "encoder": 12.6, "aggregator": 0.002}},
-            "admil": {"total": 120, "stages": {"open": 0.061, "thumbnail": 0, "lowres": 0, "selector": 5.52, "tile_read": 112, "encoder": 1.24, "aggregator": 0.001}},
-            "eagle": {"total": 159, "stages": {"open": 0.318, "thumbnail": 0, "lowres": 0, "selector": 24.0, "tile_read": 134, "encoder": 1.23, "aggregator": 0}},
-            "lrmil": {"total": 50.7},
-            "full": {"total": 185, "stages": {"open": 0.231, "thumbnail": 0, "lowres": 0, "selector": 0, "tile_read": 94.7, "encoder": 86.2, "aggregator": 0.002}},
-            "thumbcnn": {"total": 0.636, "stages": {"open": 0.072, "thumbnail": 0.519, "lowres": 0, "selector": 0, "tile_read": 0, "encoder": 0, "aggregator": 0.008}}
-          }
-        },
-        "cpu": {
-          "source": "Fig. 4 of the submission.",
-          "methods": {
-            "ixtli256": {"total": 1267},
-            "ats": {"total": 1302},
-            "zoommil": {"total": 8505},
-            "hdmil": {"total": 12397},
-            "admil": {"total": 1675},
-            "eagle": {"total": 3326},
-            "lrmil": {"total": 21294},
-            "full": {"total": 82509}
-          }
+  "dataset": {
+    "label": "TCGA-BRCA ER",
+    "task": "ER status from H&E",
+    "auroc_source": "Mean test AUROC over ten folds: Table 1 of the submission, and Table 2 for Ixtli at k = 4.",
+    "auroc": {"ixtli256": 0.901, "ixtli4": 0.871, "ats": 0.88, "zoommil": 0.891, "hdmil": 0.859, "admil": 0.876, "eagle": 0.872, "lrmil": 0.894, "full": 0.9, "thumbcnn": 0.646},
+    "mb_source": "Megabytes read per TCGA-BRCA ER slide: Table 1 of the submission.",
+    "mb": {"ixtli256": 27.5, "ixtli4": 4.95, "ats": 27.5, "zoommil": 143, "hdmil": 612, "admil": 751, "eagle": 751, "lrmil": 142, "full": 751, "thumbcnn": 4.59},
+    "mb_estimated": {"ixtli4": "Ixtli at k = 4 is not in Table 1. Its megabytes are estimated as the thumbnail (4.59 MB, the Thumbnail row) plus 4/256 of the 23.0 MB that 256 tiles take (the Random tiles row)."},
+    "times": {
+      "gpu": {
+        "source": "Fig. 4 (totals) and Fig. E.1 (median of each stage) of the submission.",
+        "methods": {
+          "ixtli256": {"total": 8.55, "stages": {"open": 0.262, "thumbnail": 0.563, "lowres": 0, "selector": 0.018, "tile_read": 6.31, "encoder": 1.28, "aggregator": 0.001}},
+          "ixtli4": {"total": 0.986, "stages": {"open": 0.075, "thumbnail": 0.462, "lowres": 0, "selector": 0.013, "tile_read": 0.208, "encoder": 0.038, "aggregator": 0.001}},
+          "ats": {"total": 8.33, "stages": {"open": 0.061, "thumbnail": 0.583, "lowres": 0, "selector": 0.037, "tile_read": 6.0, "encoder": 1.26, "aggregator": 0.001}},
+          "zoommil": {"total": 35.7, "stages": {"open": 0.059, "thumbnail": 0, "lowres": 0, "selector": 0, "tile_read": 27.0, "encoder": 8.65, "aggregator": 0.004}},
+          "hdmil": {"total": 43.0, "stages": {"open": 0.072, "thumbnail": 0, "lowres": 2.18, "selector": 0.75, "tile_read": 25.4, "encoder": 12.6, "aggregator": 0.002}},
+          "admil": {"total": 120, "stages": {"open": 0.061, "thumbnail": 0, "lowres": 0, "selector": 5.52, "tile_read": 112, "encoder": 1.24, "aggregator": 0.001}},
+          "eagle": {"total": 159, "stages": {"open": 0.318, "thumbnail": 0, "lowres": 0, "selector": 24.0, "tile_read": 134, "encoder": 1.23, "aggregator": 0}},
+          "lrmil": {"total": 50.7},
+          "full": {"total": 185, "stages": {"open": 0.231, "thumbnail": 0, "lowres": 0, "selector": 0, "tile_read": 94.7, "encoder": 86.2, "aggregator": 0.002}},
+          "thumbcnn": {"total": 0.636, "stages": {"open": 0.072, "thumbnail": 0.519, "lowres": 0, "selector": 0, "tile_read": 0, "encoder": 0, "aggregator": 0.008}}
         }
-      }
-    },
-    {
-      "key": "rcc",
-      "label": "TCGA-RCC",
-      "task": "Renal cell carcinoma subtyping",
-      "precision": "rounded",
-      "auroc_source": "Table 1 of the submission: mean test AUROC over ten folds.",
-      "auroc": {
-        "ixtli256": 0.989, "ixtli4": null, "ats": 0.983, "zoommil": 0.994, "hdmil": 0.989,
-        "admil": 0.989, "eagle": 0.979, "lrmil": 0.990, "full": 0.988, "thumbcnn": 0.956
       },
-      "times": {
-        "gpu": {
-          "source": "Fig. E.1 of the submission, rounded as printed there.",
-          "methods": {
-            "ixtli256": {"total": 16}, "ixtli4": {"total": 1.2}, "ats": {"total": 14},
-            "zoommil": {"total": 52}, "hdmil": {"total": 58}, "admil": {"total": 179},
-            "eagle": {"total": 181}, "full": {"total": 201}, "thumbcnn": {"total": 0.8}
-          }
-        }
-      }
-    },
-    {
-      "key": "cam17",
-      "label": "CAMELYON17",
-      "task": "Lymph-node metastasis detection",
-      "precision": "rounded",
-      "auroc_source": "Table 1 of the submission: mean test AUROC over ten folds.",
-      "auroc": {
-        "ixtli256": 0.899, "ixtli4": null, "ats": 0.801, "zoommil": 0.946, "hdmil": 0.945,
-        "admil": 0.922, "eagle": 0.841, "lrmil": 0.911, "full": 0.963, "thumbcnn": 0.649
-      },
-      "times": {
-        "gpu": {
-          "source": "Fig. E.1 of the submission, rounded as printed there.",
-          "methods": {
-            "ixtli256": {"total": 11}, "ixtli4": {"total": 0.5}, "ats": {"total": 6.9},
-            "zoommil": {"total": 17}, "hdmil": {"total": 17}, "admil": {"total": 39},
-            "eagle": {"total": 40}, "full": {"total": 58}, "thumbcnn": {"total": 0.1}
-          }
+      "cpu": {
+        "source": "Fig. 4 of the submission.",
+        "methods": {
+          "ixtli256": {"total": 1267},
+          "ats": {"total": 1302},
+          "zoommil": {"total": 8505},
+          "hdmil": {"total": 12397},
+          "admil": {"total": 1675},
+          "eagle": {"total": 3326},
+          "lrmil": {"total": 21294},
+          "full": {"total": 82509}
         }
       }
     }
-  ]
+  }
 };
