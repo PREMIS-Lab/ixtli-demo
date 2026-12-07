@@ -26,6 +26,8 @@ tools/validate_data.py      checks the data files and image sizes
 tests/e2e/                  browser tests (Playwright)
 ```
 
+GitHub Pages lets browsers cache files for 10 minutes, so `index.html` loads the CSS and scripts with a `?v=N` suffix: bump N whenever they change, or visitors who opened the page earlier keep the old ones.
+
 The data files are plain JSON behind a `window.X =` prefix, loaded as classic scripts, so the page also works in a sandboxed origin where `fetch` of its own files is blocked.
 
 URL options: `#device=cpu` starts on the CPU race, `#end` shows the end of the race, `#t=4.2` stops the race at 4.2 s.
