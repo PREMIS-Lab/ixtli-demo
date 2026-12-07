@@ -15,9 +15,8 @@
     tile_read: 'tile_read', encoder: 'encoder', aggregator: 'other'
   };
   var LEGEND = [
-    ['thumbnail', 'Thumbnail (1024 px)'], ['lowres', '1.25x view'], ['selector', 'Selector'],
-    ['tile_read', 'Tile reading'], ['encoder', 'Encoder (CONCH v1.5)'],
-    ['other', 'Open slide and aggregator'], ['total', 'Total only (no stage split)']
+    ['thumbnail', 'Thumbnail'], ['lowres', '1.25x view'], ['selector', 'Selector'],
+    ['tile_read', 'Tile reading'], ['encoder', 'Encoder'], ['other', 'Open, aggregator']
   ];
 
   // ---------- helpers ----------
@@ -45,18 +44,6 @@
     if (x >= 100) return num(Math.round(x), 0) + ' s';
     return x.toPrecision(3) + ' s';
   }
-  function short(x) { return x < 0.1 ? Math.round(x * 1000) + ' ms' : seconds(x); }
-  function megabytes(key) {
-    var x = D.mb[key];
-    if (x === null || x === undefined) return '';
-    if (D.mb_estimated && D.mb_estimated[key]) return '≈ ' + Math.round(x) + ' MB';
-    return (x >= 100 ? num(Math.round(x), 0) : x.toPrecision(3)) + ' MB';
-  }
-  function hms(t) {
-    t = Math.floor(t);
-    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-    return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
-  }
   function humanDuration(t) {
     if (t < 60) return seconds(t);
     if (t < 3600) return Math.floor(t / 60) + ' min ' + Math.round(t % 60) + ' s';
@@ -64,7 +51,19 @@
     if (m === 60) { h += 1; m = 0; }
     return h + ' h ' + m + ' min';
   }
-  function ratio(r) { return (r >= 100 ? num(Math.round(r), 0) : r.toFixed(1)) + 'x'; }
+  function duration(x) {
+    if (x < 0.1) return Math.max(1, Math.round(x * 1000)) + ' ms';
+    return state.device === 'cpu' ? humanDuration(x) : seconds(x);
+  }
+  function hms(t) {
+    t = Math.floor(t);
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function megabytes(key) {
+    var x = D.mb[key];
+    return (x >= 100 ? num(Math.round(x), 0) : x.toPrecision(3)) + ' MB';
+  }
   function pct(p) { return (p * 100).toFixed(1) + '%'; }
   function parseHash() {
     var out = {};
@@ -75,74 +74,42 @@
     });
     return out;
   }
-  function cssVar(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  }
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
   function hexRgb(h) {
     h = h.replace('#', '');
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   }
-  function mix(a, b, t) {
-    return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * t) + ',' + Math.round(a[1] + (b[1] - a[1]) * t) + ',' + Math.round(a[2] + (b[2] - a[2]) * t) + ')';
-  }
+  function setClass(node, name, on) { if (node.classList.contains(name) !== on) node.classList.toggle(name, on); }
 
   // ---------- race ----------
-  var state = { device: 'gpu', t: 0, running: false, last: null, pinned: null };
+  // The race runs until Ixtli has classified the slide; the other methods show how far they got.
+  var state = { device: 'gpu', t: 0, running: false, last: null, pinned: null, hover: null };
 
-  function lanesData() {
-    var src = D.times[state.device].methods;
-    var full = src.full ? src.full.total : null;
-    return T.methods.map(function (m) {
-      var v = src[m.key];
-      return { method: m, total: v ? v.total : null, stages: v && v.stages ? v.stages : null, full: full };
-    });
-  }
-  function maxTotal() {
-    return lanesData().reduce(function (a, l) { return l.total ? Math.max(a, l.total) : a; }, 0);
-  }
+  function methods() { return D.times[state.device].methods; }
+  function raceEnd() { return methods().ixtli256.total; }
 
   function buildControls() {
     var seg = $('race-device');
     Object.keys(T.devices).forEach(function (k) {
-      var b = el('button', { type: 'button', role: 'radio', 'data-device': k }, T.devices[k].label);
+      var b = el('button', { type: 'button', role: 'radio', 'data-device': k, title: T.devices[k].description }, T.devices[k].label);
       b.addEventListener('click', function () { state.device = k; resetRace(); });
       seg.appendChild(b);
     });
     $('race-start').addEventListener('click', function () {
       if (state.running) { state.running = false; updateButtons(); return; }
-      if (state.t >= maxTotal()) state.t = 0;
+      if (state.t >= raceEnd()) state.t = 0;
       if (state.t === 0) state.pinned = null;
       state.running = true; state.last = null;
       updateButtons();
       requestAnimationFrame(tick);
     });
-    $('race-end').addEventListener('click', function () {
-      state.running = false; state.t = maxTotal(); paint(); updateButtons();
-    });
     $('race-reset').addEventListener('click', function () { state.pinned = null; resetRace(); });
   }
 
-  function renderLegend(used) {
-    var legend = $('race-legend');
-    legend.textContent = '';
-    LEGEND.forEach(function (l) {
-      if (!used[l[0]]) return;
-      var s = el('span');
-      var sw = el('i'); sw.style.background = 'var(--st-' + l[0] + ')';
-      s.appendChild(sw); s.appendChild(document.createTextNode(l[1]));
-      legend.appendChild(s);
-    });
-    var mb = el('span', { class: 'k-mb' });
-    mb.appendChild(el('i'));
-    mb.appendChild(document.createTextNode('Data read per slide (MB, same scale for all)'));
-    legend.appendChild(mb);
-  }
-
   function updateButtons() {
-    var done = state.t >= maxTotal();
-    $('race-start').textContent = state.running ? 'Pause' : (state.t > 0 && !done ? 'Resume' : (done && state.t > 0 ? 'Replay' : 'Start'));
-    $('race-end').disabled = done;
+    var done = state.t >= raceEnd();
+    $('race-start').textContent = state.running ? 'Pause' : (done ? 'Replay' : (state.t > 0 ? 'Resume' : 'Start'));
     var btns = $('race-device').querySelectorAll('button');
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-checked', btns[i].getAttribute('data-device') === state.device ? 'true' : 'false');
@@ -155,97 +122,83 @@
     var used = {};
     var mbMax = 0;
     T.methods.forEach(function (m) { if (D.mb[m.key]) mbMax = Math.max(mbMax, D.mb[m.key]); });
-    lanesData().forEach(function (l) {
-      var key = l.method.key;
-      var lane = el('div', { class: 'lane' + (l.method.ours ? ' ours' : '') + (l.total ? '' : ' na'), 'data-method': key });
-      var name = el('div', { class: 'lane-name' }, l.method.label);
-
+    T.methods.forEach(function (m) {
+      var v = methods()[m.key];
+      var lane = el('div', { class: 'lane' + (m.ours ? ' ours' : '') + (v ? '' : ' na'), 'data-method': m.key });
+      lane.appendChild(el('div', { class: 'lane-name' }, m.label));
       var bars = el('div', { class: 'bars' });
       var track = el('div', { class: 'track', role: 'img' });
       var segs = el('div', { class: 'segs' });
-      if (l.total) {
-        if (l.stages) {
-          var sum = 0;
-          STAGE_KEYS.forEach(function (k) { sum += l.stages[k] || 0; });
-          STAGE_KEYS.forEach(function (k) {
-            var v = l.stages[k] || 0;
-            if (v / sum < 0.004) return;           // sub-pixel stages: in the table, not on the bar
-            var s = el('div', { class: 'seg', 'data-stage': k });
-            s.style.flex = (v / sum) + ' 1 0';
-            s.style.background = 'var(--st-' + STAGE_COLOR[k] + ')';
-            used[STAGE_COLOR[k]] = true;
-            segs.appendChild(s);
-          });
-        } else {
-          var s = el('div', { class: 'seg' });
-          s.style.flex = '1 1 0';
-          s.style.background = 'var(--st-total)';
-          used.total = true;
+      if (v && v.stages) {
+        var sum = 0;
+        STAGE_KEYS.forEach(function (k) { sum += v.stages[k] || 0; });
+        STAGE_KEYS.forEach(function (k) {
+          var x = v.stages[k] || 0;
+          if (x / sum < 0.004) return;           // sub-pixel stages: in the table, not on the bar
+          var s = el('div', { class: 'seg', 'data-stage': k });
+          s.style.flex = (x / sum) + ' 1 0';
+          s.style.background = 'var(--st-' + STAGE_COLOR[k] + ')';
+          used[STAGE_COLOR[k]] = true;
           segs.appendChild(s);
-        }
-        track.setAttribute('aria-label', l.method.label + ': ' + seconds(l.total) + ' per slide');
-      } else {
-        track.setAttribute('aria-label', l.method.label + ': not measured on this hardware');
+        });
       }
+      track.setAttribute('aria-label', m.label + ': ' + (v ? duration(v.total) + ' per slide' : 'not measured'));
       track.appendChild(segs);
       track.appendChild(el('div', { class: 'cover' }));
       bars.appendChild(track);
-
-      var mbRow = el('div', { class: 'mb' + (D.mb_estimated && D.mb_estimated[key] ? ' est' : '') });
-      if (D.mb[key]) {
-        var bar = el('i');
-        bar.style.width = 'calc((100% - 76px) * ' + (D.mb[key] / mbMax).toFixed(4) + ')';
-        mbRow.appendChild(bar);
-        mbRow.appendChild(el('span', { class: 'mb-val' }, megabytes(key) + (D.mb_estimated && D.mb_estimated[key] ? '*' : '')));
-        mbRow.setAttribute('role', 'img');
-        mbRow.setAttribute('aria-label', l.method.label + ': ' + megabytes(key) + ' read per slide');
-      }
-      bars.appendChild(mbRow);
-
-      var au = D.auroc[key];
-      var auroc = el('div', { class: 'lane-auroc' });
-      auroc.appendChild(el('span', { class: 'k' }, 'AUROC '));
-      auroc.appendChild(el('span', { class: 'v' }, au ? au.toFixed(3) : '–'));
-
-      lane.appendChild(name); lane.appendChild(bars);
+      var mb = el('div', { class: 'mb', role: 'img', 'aria-label': m.label + ': ' + megabytes(m.key) + ' read per slide' });
+      var bar = el('i');
+      bar.style.width = 'calc((100% - 64px) * ' + (D.mb[m.key] / mbMax).toFixed(4) + ')';
+      mb.appendChild(bar);
+      mb.appendChild(el('span', { class: 'mb-val' }, megabytes(m.key)));
+      bars.appendChild(mb);
+      lane.appendChild(bars);
       lane.appendChild(el('div', { class: 'lane-status' }));
-      lane.appendChild(auroc);
+      var au = el('div', { class: 'lane-auroc' });
+      au.appendChild(el('span', { class: 'k' }, 'AUROC '));
+      au.appendChild(el('span', { class: 'v' }, D.auroc[m.key].toFixed(3)));
+      lane.appendChild(au);
       box.appendChild(lane);
     });
-    renderLegend(used);
+    var legend = $('race-legend');
+    legend.textContent = '';
+    LEGEND.forEach(function (l) {
+      if (!used[l[0]]) return;
+      var s = el('span');
+      var sw = el('i'); sw.style.background = 'var(--st-' + l[0] + ')';
+      s.appendChild(sw); s.appendChild(document.createTextNode(l[1]));
+      legend.appendChild(s);
+    });
+    var k = el('span', { class: 'k-mb' }); k.appendChild(el('i')); k.appendChild(document.createTextNode('MB read'));
+    legend.appendChild(k);
   }
 
   function paint() {
-    var lanes = $('race-lanes').children, data = lanesData();
+    var lanes = $('race-lanes').children, over = state.t >= raceEnd();
     for (var i = 0; i < lanes.length; i++) {
-      var l = data[i], lane = lanes[i], status = lane.querySelector('.lane-status');
-      if (!l.total) { status.textContent = 'not measured'; continue; }
-      var p = Math.min(1, state.t / l.total);
+      var lane = lanes[i], v = methods()[T.methods[i].key], status = lane.querySelector('.lane-status');
+      if (!v) { status.textContent = 'not measured'; continue; }
+      var p = Math.min(1, state.t / v.total);
       lane.querySelector('.cover').style.width = ((1 - p) * 100) + '%';
       var done = p >= 1;
       lane.classList.toggle('done', done);
-      status.textContent = '';
-      if (done) {
-        status.appendChild(el('span', { class: 'time' }, state.device === 'cpu' ? humanDuration(l.total) : seconds(l.total)));
-        var sub = '';
-        if (l.method.key === 'full') sub = 'reference';
-        else if (l.full) sub = ratio(l.full / l.total) + ' faster than full bag';
-        if (state.device === 'cpu') sub = seconds(l.total) + (sub ? ', ' + sub : '');
-        status.appendChild(el('span', { class: 'sub' }, sub));
-      } else if (state.t > 0) {
-        status.appendChild(el('span', { class: 'sub' }, 'running'));
-      }
+      lane.classList.toggle('behind', over && !done);
+      var text = done || over ? duration(v.total) : '';
+      if (status.textContent !== text) status.textContent = text;
     }
-    $('race-clock').textContent = state.device === 'cpu' ? hms(state.t) : (state.t < 60 ? state.t.toFixed(1) + ' s' : Math.floor(state.t / 60) + ' min ' + (state.t % 60).toFixed(0) + ' s');
-    paintPipeline(state.t / T.devices[state.device].speed);
+    var clock;
+    if (over) clock = duration(raceEnd());
+    else if (state.device === 'cpu') clock = hms(state.t);
+    else clock = state.t.toFixed(1) + ' s';
+    $('race-clock').textContent = clock;
+    paintPipeline(state.t);
   }
 
   function tick(ts) {
     if (!state.running) return;
     if (state.last !== null) state.t += (ts - state.last) / 1000 * T.devices[state.device].speed;
     state.last = ts;
-    var end = maxTotal();
-    if (state.t >= end) { state.t = end; state.running = false; }
+    if (state.t >= raceEnd()) { state.t = raceEnd(); state.running = false; }
     paint(); updateButtons();
     if (state.running) requestAnimationFrame(tick);
   }
@@ -253,181 +206,158 @@
   function resetRace() {
     state.running = false; state.t = 0; state.last = null;
     var dev = T.devices[state.device];
-    $('race-scale').textContent = state.device === 'cpu'
-      ? 'Sped up ' + dev.speed + 'x: 1 s on screen is ' + (dev.speed / 60) + ' min on the CPU. The panel below runs at GPU speed.'
-      : 'Real time: 1 s on screen is 1 s on the GPU.';
-    var cap = dev.description + ' ' + D.times[state.device].source;
-    if (lanesData().some(function (l) { return l.stages; })) {
-      cap += ' Bar colours split each method by stage, in proportion to the median of each stage; the bar fills over the median total time.';
-    }
-    cap += ' ' + D.mb_source + ' ' + D.auroc_source;
-    for (var k in (D.mb_estimated || {})) cap += ' * ' + D.mb_estimated[k];
-    $('race-caption').textContent = cap;
-    buildLanes(); paint(); updateButtons();
+    $('race-scale').textContent = dev.speed === 1 ? 'real time' : dev.speed + '× faster';
+    buildLanes(); buildTimeline(); buildSteps(); last = {};
+    paint(); updateButtons();
   }
 
   function renderTable() {
     var t = el('table');
-    t.appendChild(el('caption', null, D.label + ': ' + D.task));
     var head = el('tr');
-    ['Method', 'GPU, s', 'CPU, s', 'MB read', 'AUROC'].forEach(function (h) { head.appendChild(el('th', { scope: 'col' }, h)); });
+    ['', 'GPU', 'CPU', 'MB', 'AUROC'].forEach(function (h) { head.appendChild(el('th', { scope: 'col' }, h)); });
     t.appendChild(head);
     T.methods.forEach(function (m) {
       var tr = el('tr');
       var g = D.times.gpu.methods[m.key], c = D.times.cpu.methods[m.key];
       tr.appendChild(el('th', { scope: 'row' }, m.label));
-      tr.appendChild(el('td', null, g ? seconds(g.total).replace(' s', '') : 'not measured'));
-      tr.appendChild(el('td', null, c ? num(c.total, 0) : 'not measured'));
-      tr.appendChild(el('td', null, D.mb[m.key] ? megabytes(m.key).replace(' MB', '') + (D.mb_estimated && D.mb_estimated[m.key] ? '*' : '') : '–'));
-      tr.appendChild(el('td', null, D.auroc[m.key] ? D.auroc[m.key].toFixed(3) : '–'));
+      tr.appendChild(el('td', null, g ? seconds(g.total) : '–'));
+      tr.appendChild(el('td', null, c ? (c.total >= 100 ? num(c.total, 0) + ' s' : seconds(c.total)) : '–'));
+      tr.appendChild(el('td', null, megabytes(m.key).replace(' MB', '')));
+      tr.appendChild(el('td', null, D.auroc[m.key].toFixed(3)));
       t.appendChild(tr);
     });
-    var stageTable = el('table');
-    stageTable.appendChild(el('caption', null, 'GPU seconds per stage (median of each stage, Fig. E.1)'));
-    var sh = el('tr');
-    sh.appendChild(el('th', { scope: 'col' }, 'Method'));
-    T.stages.forEach(function (s) { sh.appendChild(el('th', { scope: 'col' }, s.label)); });
-    stageTable.appendChild(sh);
-    T.methods.forEach(function (m) {
-      var g = D.times.gpu.methods[m.key];
-      if (!g || !g.stages) return;
-      var tr = el('tr');
-      tr.appendChild(el('th', { scope: 'row' }, m.label));
-      T.stages.forEach(function (s) { tr.appendChild(el('td', null, String(g.stages[s.key]))); });
-      stageTable.appendChild(tr);
-    });
-    var box = $('race-table');
-    box.textContent = '';
-    box.appendChild(t);
-    box.appendChild(stageTable);
+    $('race-table').textContent = '';
+    $('race-table').appendChild(t);
+    $('race-sources').textContent = [
+      'GPU: ' + T.devices.gpu.description + '. CPU: ' + T.devices.cpu.description + '.',
+      D.times.gpu.source, D.times.cpu.source, D.mb_source, D.auroc_source,
+      'Methods that take a budget use 256 tiles.',
+      'Top panel: slide ' + P.slide_id + ' (TCGA, fold-' + P.run.fold + ' test split) with the fold-' + P.run.fold +
+        ' model of the paper, one draw at temperature ' + P.run.temperature + '. It follows Ixtli’s median stage times, not this slide’s own, and reads and encodes in batches of ' +
+        P.batch + ' tiles as the benchmark does. Steps of a few milliseconds are drawn slower so they can be seen.'
+    ].join(' ');
   }
 
   // ---------- pipeline: Ixtli on one slide ----------
-  // Times of Ixtli (k = 256) on the GPU; the panel follows them in real seconds on screen.
-  var ST = D.times.gpu.methods.ixtli256.stages;
-  var TOTAL = D.times.gpu.methods.ixtli256.total;
   var TM = {};
-  (function () {
-    TM.thumbStart = ST.open;
-    TM.thumbEnd = TM.thumbStart + ST.thumbnail;
-    TM.selEnd = TM.thumbEnd + ST.selector;
-    TM.readEnd = TM.selEnd + ST.tile_read;
-    TM.encEnd = TM.readEnd + ST.encoder;
-    TM.total = TOTAL;
-    TM.window = (TM.encEnd - TM.selEnd) / P.crops.length;    // one shown tile per window
-  })();
-  var STEPS = [
-    { name: 'Select tiles', time: seconds(TM.selEnd), what: 'open the slide, 1024 px thumbnail, U-Net score map, draw 256 tiles' },
-    { name: 'Read and encode', time: seconds(ST.tile_read) + ' + ' + seconds(ST.encoder), what: 'read 256 tiles at 20x, CONCH v1.5' },
-    { name: 'Classify', time: short(ST.aggregator), what: 'attention pooling and a linear layer' },
-    { name: 'Result', time: 'at ' + seconds(TOTAL), what: 'from the slide file to the prediction' }
-  ];
   var pipe = {};
   var last = {};
+  var FEAT = (function () {
+    var bin = atob(P.features.int8_base64), n = bin.length, out = new Float32Array(n);
+    for (var i = 0; i < n; i++) { var b = bin.charCodeAt(i); out[i] = (b > 127 ? b - 256 : b) * P.features.scale; }
+    return out;
+  })();
+  var DIM = P.features.dim;
+  var NB = Math.ceil(P.k / P.batch);
+  var AMAX = Math.max.apply(null, P.attention);
+  var TOP_ATT = P.attention.indexOf(AMAX);
 
-  function readOrder() {
-    // Tiles are read in the order they sit in the slide file: by row, then by column.
-    var idx = P.boxes.map(function (b, i) { return i; });
-    idx.sort(function (a, b) { return (P.boxes[a][1] - P.boxes[b][1]) || (P.boxes[a][0] - P.boxes[b][0]); });
-    var rank = new Array(idx.length);
-    idx.forEach(function (i, r) { rank[i] = r; });
-    return rank;
+  function buildTimeline() {
+    // Ixtli's stage medians on the chosen hardware; reading and encoding alternate per batch.
+    var st = methods().ixtli256.stages;
+    TM.thumbStart = st.open;
+    TM.thumbEnd = TM.thumbStart + st.thumbnail;
+    TM.selEnd = TM.thumbEnd + st.selector;
+    var R = st.tile_read / NB, E = st.encoder / NB;
+    TM.batches = [];
+    for (var b = 0; b < NB; b++) {
+      var s = TM.selEnd + b * (R + E);
+      TM.batches.push({ start: s, read: s + R, end: s + R + E });
+    }
+    TM.encEnd = TM.selEnd + NB * (R + E);
+    TM.total = methods().ixtli256.total;
+    TM.st = st;
   }
 
-  function buildPipeline() {
-    var cls = P.classes[P.label];
-    $('pipe-slide').textContent = 'TCGA-BRCA slide ' + P.slide_id + ', fold-' + P.run.fold + ' test split, true label ' + cls + '. ' +
-      num(P.n_tiles, 0) + ' tissue tiles at 20x.';
-
+  function buildSteps() {
     var ol = $('pipe-steps');
     ol.textContent = '';
-    pipe.steps = STEPS.map(function (s) {
+    var st = TM.st;
+    pipe.steps = [
+      ['Select', TM.selEnd], ['Read + encode', st.tile_read + st.encoder], ['Classify', st.aggregator], ['Result', TM.total]
+    ].map(function (s) {
       var li = el('li', { class: 'step' });
-      li.appendChild(el('span', { class: 'step-name' }, s.name));
+      var top = el('div', { class: 'step-top' });
+      top.appendChild(el('span', { class: 'step-name' }, s[0]));
+      top.appendChild(el('span', { class: 'step-time' }, duration(s[1])));
+      li.appendChild(top);
       var bar = el('div', { class: 'step-bar' }); var fill = el('i'); bar.appendChild(fill);
       li.appendChild(bar);
-      var what = el('span', { class: 'step-what' });
-      what.appendChild(el('b', { class: 'step-time' }, s.time));
-      what.appendChild(document.createTextNode(' ' + s.what));
-      li.appendChild(what);
       ol.appendChild(li);
       return { li: li, fill: fill };
     });
+  }
 
-    // 1. the slide
+  function spriteStyle(node, i) {
+    var cols = P.tiles.columns, j = i % P.batch;
+    node.style.backgroundImage = 'url("' + P.tiles.sprites[Math.floor(i / P.batch)] + '")';
+    node.style.backgroundSize = (cols * 100) + '% ' + (cols * 100) + '%';
+    node.style.backgroundPosition = ((j % cols) * 100 / (cols - 1)) + '% ' + (Math.floor(j / cols) * 100 / (cols - 1)) + '%';
+  }
+
+  function buildPipeline() {
+    // 1. the slide, its score map and the drawn tiles
     var stage = $('pipe-stage');
     stage.textContent = '';
     stage.style.aspectRatio = P.thumbnail.width + ' / ' + P.thumbnail.height;
-    var alt = 'Thumbnail of slide ' + P.slide_id;
     stage.appendChild(el('img', { class: 'base', src: P.thumbnail.src, alt: '', 'aria-hidden': 'true' }));
-    pipe.full = el('img', { class: 'full', src: P.thumbnail.src, alt: alt });
+    pipe.full = el('img', { class: 'full', src: P.thumbnail.src, alt: 'Thumbnail of TCGA slide ' + P.slide_id });
     stage.appendChild(pipe.full);
-    pipe.heat = el('img', { class: 'heat', src: P.score_map, alt: 'Ixtli score map of the slide' });
+    pipe.heat = el('img', { class: 'heat', src: P.score_map, alt: 'Ixtli score map' });
     stage.appendChild(pipe.heat);
     var H = 1000 * P.thumbnail.height / P.thumbnail.width;
+    pipe.H = H;
     var s = svg('svg', { viewBox: '0 0 1000 ' + H.toFixed(1), preserveAspectRatio: 'none', 'aria-hidden': 'true' });
     pipe.boxes = svg('g', { class: 'boxes' });
-    var amax = Math.max.apply(null, P.attention);
-    pipe.order = readOrder();
-    // A tile is about 2 px wide at this size, so each drawn tile is marked by a dot at its
-    // centre; with attention, the dot's area is proportional to the tile's weight.
-    pipe.rects = P.boxes.map(function (b, i) {
-      var r = svg('circle', {
-        cx: ((b[0] + b[2]) / 2 * 1000).toFixed(2), cy: ((b[1] + b[3]) / 2 * H).toFixed(2), r: 5
-      });
-      r.style.setProperty('--d', (i * 2) + 'ms');                   // highest score appears first
-      r.style.setProperty('--r', (2 + 15 * Math.sqrt(P.attention[i] / amax)).toFixed(2) + 'px');
-      pipe.boxes.appendChild(r);
-      return r;
+    // A tile is about 2 px wide here, so each drawn tile is a dot at its centre; with
+    // attention, the dot's area is proportional to the tile's weight.
+    pipe.dots = P.boxes.map(function (b, i) {
+      var c = svg('circle', { cx: ((b[0] + b[2]) / 2 * 1000).toFixed(2), cy: ((b[1] + b[3]) / 2 * H).toFixed(2), r: 5 });
+      c.style.setProperty('--d', ((P.score_rank[i] - 1) * 2) + 'ms');     // highest score appears first
+      c.style.setProperty('--r', (2 + 15 * Math.sqrt(P.attention[i] / AMAX)).toFixed(2) + 'px');
+      pipe.boxes.appendChild(c);
+      return c;
     });
     s.appendChild(pipe.boxes);
     pipe.ring = svg('g', { class: 'ring', transform: 'translate(-100 -100)' });
     pipe.ring.appendChild(svg('circle', { class: 'o', r: 15 }));
     pipe.ring.appendChild(svg('circle', { class: 'i', r: 15 }));
     s.appendChild(pipe.ring);
-    pipe.H = H;
     stage.appendChild(s);
-    pipe.hint = el('div', { class: 'stage-hint' }, 'Press Start');
-    stage.appendChild(pipe.hint);
 
-    // 2. one tile and its feature
+    // 2. the tiles, in the order they are read, and their features
+    var mosaic = $('pipe-mosaic');
+    mosaic.textContent = '';
+    pipe.cells = P.boxes.map(function (b, i) {
+      var c = el('button', { type: 'button', class: 'cell', 'aria-label': 'Tile ' + (i + 1) });
+      spriteStyle(c, i);
+      c.addEventListener('pointerenter', function () { state.hover = i; repaint(); });
+      c.addEventListener('pointerleave', function () { state.hover = null; repaint(); });
+      c.addEventListener('click', function () { state.pinned = state.pinned === i ? null : i; repaint(); });
+      mosaic.appendChild(c);
+      return c;
+    });
+    pipe.frame = el('div', { class: 'batch-frame' });
+    mosaic.appendChild(pipe.frame);
+    pipe.matrix = $('pipe-matrix');
+
+    // 3. one tile and its feature, then the prediction
     var tile = $('pipe-tile');
     tile.textContent = '';
-    var pic = el('div', { class: 'tile-pic' });
-    pipe.tileImg = el('img', { alt: '' });
-    pic.appendChild(pipe.tileImg);
-    pipe.tileNote = el('p', { class: 'meta' });
-    var vec = el('div', { class: 'tile-vec' });
+    pipe.tilePic = el('div', { class: 'tile-pic', role: 'img' });
     pipe.vec = el('canvas', { class: 'vec', width: 1, height: 1, role: 'img' });
-    vec.appendChild(el('span', { class: 'arrow', 'aria-hidden': 'true' }, 'CONCH v1.5 →'));
-    vec.appendChild(pipe.vec);
-    vec.appendChild(scaleKey('div'));
-    tile.appendChild(pic); tile.appendChild(vec); tile.appendChild(pipe.tileNote);
+    var right = el('div', { class: 'tile-vec' });
+    right.appendChild(pipe.vec);
+    right.appendChild(scaleKey());
+    tile.appendChild(pipe.tilePic);
+    tile.appendChild(right);
+    pipe.tileNote = el('p', { class: 'meta tile-note' });
+    tile.appendChild(pipe.tileNote);
 
-    var crops = $('pipe-crops');
-    crops.textContent = '';
-    pipe.cropBtns = P.crops.map(function (c, i) {
-      var b = el('button', { type: 'button', 'aria-label': 'Show tile ' + c.rank });
-      b.appendChild(el('img', { src: c.src, alt: '' }));
-      b.addEventListener('click', function () {
-        state.pinned = i;
-        last = {};
-        paintPipeline(state.t / T.devices[state.device].speed);
-      });
-      crops.appendChild(b);
-      return b;
-    });
-
-    // 3. the slide vector and the probabilities
     var box = $('pipe-class');
     box.textContent = '';
-    box.appendChild(el('p', { class: 'meta' }, 'Attention-weighted mean of the 256 tile features (' + P.slide_vector.length + ' values)'));
-    pipe.slideVec = el('canvas', { class: 'vec slide-vec', width: 1, height: 1, role: 'img', 'aria-label': 'Slide feature, ' + P.slide_vector.length + ' values' });
-    box.appendChild(pipe.slideVec);
-    box.appendChild(scaleKey('seq'));
-    box.appendChild(el('p', { class: 'meta arrow-down', 'aria-hidden': 'true' }, 'linear layer ↓'));
     pipe.probs = P.classes.map(function (c, i) {
-      var row = el('div', { class: 'prob-row' + (i === P.label ? ' truth' : '') });
+      var row = el('div', { class: 'prob-row' });
       row.appendChild(el('span', null, c));
       var bar = el('div', { class: 'prob-bar' }); var fill = el('i'); bar.appendChild(fill);
       row.appendChild(bar);
@@ -438,157 +368,156 @@
     });
     pipe.verdict = el('p', { class: 'verdict', 'aria-live': 'polite' });
     box.appendChild(pipe.verdict);
-
-    var k = P.k;
-    $('pipe-caption').textContent = 'Real data of this slide from the trained fold-0 model: the thumbnail, the U-Net score map, one draw of ' + k +
-      ' tiles at temperature ' + P.run.temperature + ' (' + pct(k / P.n_tiles) + ' of the tissue), the CONCH v1.5 feature of each tile as the classifier receives it (colour clipped at ±2.5), ' +
-      'the attention weight of each tile and the class probabilities of this draw. Panel 2 shows the ' + P.crops.length + ' tiles of highest score; the other ' + (k - P.crops.length) +
-      ' go through the same steps, and the tiles are read and encoded in batches. Step times are the medians of Ixtli on one A100 (Fig. E.1). Steps of a few milliseconds are drawn slower than they ran so they can be seen.';
-    drawVectors(true);
   }
 
-  function scaleKey(kind) {
-    var k = el('div', { class: 'scale-key ' + kind });
-    if (kind === 'div') {
-      k.appendChild(el('span', null, '−2.5'));
-      k.appendChild(el('i'));
-      k.appendChild(el('span', null, '0'));
-      k.appendChild(el('i', { class: 'pos' }));
-      k.appendChild(el('span', null, '+2.5'));
-    } else {
-      k.appendChild(el('span', null, '0'));
-      k.appendChild(el('i'));
-      k.appendChild(el('span', null, num(Math.max.apply(null, P.slide_vector), 1)));
-    }
+  function scaleKey() {
+    var k = el('div', { class: 'scale-key' });
+    k.appendChild(el('span', null, '−'));
+    k.appendChild(el('i'));
+    k.appendChild(el('i', { class: 'pos' }));
+    k.appendChild(el('span', null, '+'));
     return k;
   }
 
-  // Feature maps: 768 values as 24 rows of 32, the slide feature as 16 rows of 32.
-  var colors = null;
+  // Colours of the feature maps: diverging, clipped at +-2.5.
+  var colors = null, matrixImage = null;
   function readColors() {
-    colors = {
-      neg: hexRgb(cssVar('--div-neg')), mid: hexRgb(cssVar('--div-mid')), pos: hexRgb(cssVar('--div-pos')),
-      lo: hexRgb(cssVar('--seq-lo')), hi: hexRgb(cssVar('--seq-hi')), empty: cssVar('--track')
-    };
+    colors = { neg: hexRgb(cssVar('--div-neg')), mid: hexRgb(cssVar('--div-mid')), pos: hexRgb(cssVar('--div-pos')), empty: hexRgb(cssVar('--track')) };
+    matrixImage = null;
   }
-  function drawMap(canvas, values, visible, kind, cols) {
-    var rows = Math.ceil(values.length / cols);
-    var cell = 6, gap = 0;
-    var dpr = window.devicePixelRatio || 1;
-    var w = cols * cell, h = rows * cell;
-    if (canvas.width !== Math.round(w * dpr)) {
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-      canvas.style.aspectRatio = w + ' / ' + h;
+  function colorOf(v, out, o) {
+    var t = Math.min(1, Math.abs(v) / 2.5), a = colors.mid, b = v < 0 ? colors.neg : colors.pos;
+    out[o] = a[0] + (b[0] - a[0]) * t; out[o + 1] = a[1] + (b[1] - a[1]) * t; out[o + 2] = a[2] + (b[2] - a[2]) * t; out[o + 3] = 255;
+  }
+  function drawMatrix(rows) {
+    var ctx = pipe.matrix.getContext('2d');
+    if (!matrixImage) {
+      matrixImage = ctx.createImageData(DIM, P.k);
+      for (var i = 0; i < P.k * DIM; i++) colorOf(FEAT[i], matrixImage.data, i * 4);
     }
-    var ctx = canvas.getContext('2d');
+    var e = colors.empty;
+    ctx.fillStyle = 'rgb(' + e[0] + ',' + e[1] + ',' + e[2] + ')';
+    ctx.fillRect(0, 0, DIM, P.k);
+    if (rows > 0) ctx.putImageData(matrixImage, 0, 0, 0, 0, DIM, rows);
+  }
+  function drawVector(i, visible) {
+    var cols = 32, rows = DIM / cols, cell = 6, dpr = window.devicePixelRatio || 1;
+    var c = pipe.vec;
+    if (c.width !== Math.round(cols * cell * dpr)) {
+      c.width = Math.round(cols * cell * dpr); c.height = Math.round(rows * cell * dpr);
+    }
+    var ctx = c.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    var vmax = kind === 'seq' ? Math.max.apply(null, values) : 2.5;
-    for (var i = 0; i < values.length; i++) {
-      var x = (i % cols) * cell, y = Math.floor(i / cols) * cell;
-      if (i >= visible) { ctx.fillStyle = colors.empty; ctx.fillRect(x, y, cell - gap, cell - gap); continue; }
-      var v = values[i];
-      if (kind === 'seq') ctx.fillStyle = mix(colors.lo, colors.hi, Math.min(1, v / vmax));
-      else if (v < 0) ctx.fillStyle = mix(colors.mid, colors.neg, Math.min(1, -v / vmax));
-      else ctx.fillStyle = mix(colors.mid, colors.pos, Math.min(1, v / vmax));
-      ctx.fillRect(x, y, cell - gap, cell - gap);
+    var px = [0, 0, 0, 0], e = colors.empty;
+    for (var j = 0; j < DIM; j++) {
+      if (i === null || j >= visible) ctx.fillStyle = 'rgb(' + e[0] + ',' + e[1] + ',' + e[2] + ')';
+      else { colorOf(FEAT[i * DIM + j], px, 0); ctx.fillStyle = 'rgb(' + Math.round(px[0]) + ',' + Math.round(px[1]) + ',' + Math.round(px[2]) + ')'; }
+      ctx.fillRect((j % cols) * cell, Math.floor(j / cols) * cell, cell, cell);
     }
   }
-  function drawVectors(force) {
-    readColors();
-    if (force) last = {};
-    paintPipeline(state.t / T.devices[state.device].speed);
+
+  function readCount(p) {
+    var n = 0;
+    TM.batches.forEach(function (b, i) {
+      if (p >= b.read) n = (i + 1) * P.batch;
+      else if (p >= b.start) n = i * P.batch + Math.floor(P.batch * (p - b.start) / (b.read - b.start));
+    });
+    return Math.min(P.k, n);
+  }
+  function encodeCount(p) {
+    var n = 0;
+    TM.batches.forEach(function (b, i) {
+      if (p >= b.end) n = (i + 1) * P.batch;
+      else if (p >= b.read) n = i * P.batch + Math.floor(P.batch * (p - b.read) / (b.end - b.read));
+    });
+    return Math.min(P.k, n);
+  }
+  function bestInBatch(b) {
+    var best = b * P.batch;
+    for (var i = b * P.batch; i < Math.min(P.k, (b + 1) * P.batch); i++) if (P.score_rank[i] < P.score_rank[best]) best = i;
+    return best;
   }
 
-  function setClass(node, name, on) {
-    if (node.classList.contains(name) !== on) node.classList.toggle(name, on);
-  }
+  function repaint() { paintPipeline(state.t, true); }
 
-  function paintPipeline(p) {
+  function paintPipeline(p, force) {
     if (!pipe.steps) return;
+    if (force) last.detail = undefined;
     var started = p > 0;
-    // steps
     var prog = [
       clamp01(p / TM.selEnd),
       clamp01((p - TM.selEnd) / (TM.encEnd - TM.selEnd)),
       clamp01((p - TM.encEnd) / (TM.total - TM.encEnd)),
       p >= TM.total ? 1 : 0
     ];
-    var active = prog.findIndex ? prog.findIndex(function (x) { return x < 1; }) : -1;
-    pipe.steps.forEach(function (s, i) {
-      s.fill.style.width = (prog[i] * 100) + '%';
-      setClass(s.li, 'done', prog[i] >= 1);
-      setClass(s.li, 'active', started && i === active);
+    var active = -1;
+    for (var s = 0; s < prog.length; s++) if (prog[s] < 1) { active = s; break; }
+    pipe.steps.forEach(function (st, i) {
+      st.fill.style.width = (prog[i] * 100) + '%';
+      setClass(st.li, 'done', prog[i] >= 1);
+      setClass(st.li, 'active', started && i === active);
     });
 
-    // 1. thumbnail, score map, drawn tiles, then attention
-    setClass(pipe.hint, 'gone', started);
-    var q = clamp01((p - TM.thumbStart) / ST.thumbnail);
+    // 1. slide
+    var q = clamp01((p - TM.thumbStart) / TM.st.thumbnail);
     pipe.full.style.clipPath = 'inset(0 0 ' + ((1 - q) * 100).toFixed(2) + '% 0)';
     var attend = p >= TM.encEnd;
     setClass(pipe.heat, 'on', p >= TM.thumbEnd);
     setClass(pipe.heat, 'faded', attend);
     setClass(pipe.boxes, 'drawn', p >= TM.selEnd);
     setClass(pipe.boxes, 'attend', attend);
-    var nRead = p < TM.selEnd ? 0 : Math.floor(P.k * clamp01((p - TM.selEnd) / ST.tile_read));
+    var nRead = p < TM.selEnd ? 0 : readCount(p);
+    var nEnc = encodeCount(p);
     if (last.nRead !== nRead) {
-      for (var i = 0; i < pipe.rects.length; i++) setClass(pipe.rects[i], 'read', pipe.order[i] < nRead);
+      for (var i = 0; i < P.k; i++) {
+        setClass(pipe.dots[i], 'read', i < nRead);
+        setClass(pipe.cells[i], 'in', i < nRead);
+      }
       last.nRead = nRead;
     }
-    var nEnc = Math.floor(P.k * clamp01((p - TM.readEnd) / ST.encoder));
-    var count;
-    if (!started) count = num(P.n_tiles, 0) + ' tissue tiles in this slide. The selector sees only the thumbnail.';
-    else if (p < TM.thumbEnd) count = 'Reading the 1024 px thumbnail.';
-    else if (p < TM.selEnd) count = 'U-Net score map, then a draw of ' + P.k + ' tiles.';
-    else if (p < TM.readEnd) count = 'Drew ' + P.k + ' of ' + num(P.n_tiles, 0) + ' tiles. Read ' + nRead + ' of ' + P.k + ' at 20x.';
-    else if (!attend) count = 'Read ' + P.k + ' tiles. Encoded ' + nEnc + ' of ' + P.k + '.';
-    else count = 'Attention over the ' + P.k + ' tiles: the larger the dot, the more the tile weighs in the slide feature.';
+    var count = !started ? num(P.n_tiles, 0) + ' tiles' : (p < TM.selEnd ? '' : (attend ? 'dot size: attention' : P.k + ' of ' + num(P.n_tiles, 0) + ' tiles'));
     if (last.count !== count) { $('pipe-count').textContent = count; last.count = count; }
 
-    // 2. the shown tile and its feature
-    var ci = -1, reveal = 0;
-    if (state.pinned !== null) { ci = state.pinned; reveal = 1; }
-    else if (p >= TM.selEnd) {
-      ci = Math.min(P.crops.length - 1, Math.floor((p - TM.selEnd) / TM.window));
-      reveal = clamp01((p - TM.selEnd - ci * TM.window) / (0.6 * TM.window));
-    }
-    var shown = Math.min(P.crops.length, p >= TM.selEnd ? Math.floor((p - TM.selEnd) / TM.window) + 1 : 0);
-    pipe.cropBtns.forEach(function (b, i) {
-      b.disabled = i >= shown && state.pinned === null && !(p >= TM.encEnd);
-      b.setAttribute('aria-pressed', i === ci ? 'true' : 'false');
-    });
-    var visible = Math.round(reveal * P.crops[0].features.length);
-    if (last.ci !== ci || last.visible !== visible) {
-      var tile = $('pipe-tile');
-      setClass(tile, 'empty', ci < 0);
-      if (ci < 0) {
-        pipe.tileImg.removeAttribute('src');
-        pipe.tileNote.textContent = 'Waiting for the selected tiles.';
-        drawMap(pipe.vec, P.crops[0].features, 0, 'div', 32);
-        pipe.ring.setAttribute('transform', 'translate(-100 -100)');
-      } else {
-        var c = P.crops[ci];
-        if (last.ci !== ci) {
-          pipe.tileImg.src = c.src;
-          pipe.tileImg.alt = 'Tile ranked ' + c.rank + ' by the selector, read at 20x';
-          pipe.vec.setAttribute('aria-label', 'CONCH v1.5 feature of tile ' + c.rank + ', 768 values');
-          pipe.tileNote.textContent = 'Tile ' + c.rank + ' of ' + P.k + ' by selector score, 256 × 256 px at 20x, and its 768-value feature. Attention weight ' +
-            (c.attention * 100).toFixed(2) + '% (uniform would be ' + (100 / P.k).toFixed(2) + '%).';
-          pipe.ring.setAttribute('transform', 'translate(' + ((c.box[0] + c.box[2]) / 2 * 1000).toFixed(1) + ' ' +
-            ((c.box[1] + c.box[3]) / 2 * pipe.H).toFixed(1) + ')');
-        }
-        drawMap(pipe.vec, c.features, visible, 'div', 32);
+    // 2. batches and features
+    var cb = -1;
+    TM.batches.forEach(function (b, i) { if (p >= b.start && p < b.end) cb = i; });
+    setClass(pipe.frame, 'on', cb >= 0);
+    if (cb >= 0) pipe.frame.style.top = (cb * 100 / NB) + '%';
+    pipe.frame.style.height = (100 / NB) + '%';
+    if (last.nEnc !== nEnc || !matrixImage) { drawMatrix(nEnc); last.nEnc = nEnc; }
+
+    // 3. the tile shown: the one pointed at, else the best of the current batch, else the
+    // tile of highest attention once the slide is classified
+    var t = state.pinned !== null ? state.pinned : (state.hover !== null ? state.hover : null);
+    var reveal = 1;
+    if (t === null) {
+      if (attend) t = TOP_ATT;
+      else if (cb >= 0) {
+        t = bestInBatch(cb);
+        var b = TM.batches[cb];
+        reveal = p < b.read ? 0 : clamp01((p - b.read) / (b.end - b.read));
+        if (t >= nRead) t = null;
       }
-      last.ci = ci; last.visible = visible;
+    } else if (t >= nEnc) reveal = 0;
+    var visible = t === null ? 0 : Math.round(reveal * DIM);
+    var key = t + ':' + visible + ':' + attend + ':' + (t !== null && t < nRead);
+    if (last.detail !== key) {
+      setClass(pipe.tilePic, 'empty', t === null || t >= nRead);
+      if (t !== null && t < nRead) spriteStyle(pipe.tilePic, t); else pipe.tilePic.style.backgroundImage = 'none';
+      drawVector(t, visible);
+      pipe.tilePic.setAttribute('aria-label', t === null ? 'No tile yet' : 'Tile ' + (t + 1) + ' at 20x');
+      pipe.vec.setAttribute('aria-label', t === null ? 'No feature yet' : 'CONCH v1.5 feature of tile ' + (t + 1) + ', ' + DIM + ' values');
+      pipe.tileNote.textContent = t === null ? '' : (attend ? 'attention ' + (P.attention[t] * 100).toFixed(2) + '%' : '#' + P.score_rank[t] + ' by score');
+      if (t === null) pipe.ring.setAttribute('transform', 'translate(-100 -100)');
+      else {
+        var bx = P.boxes[t];
+        pipe.ring.setAttribute('transform', 'translate(' + ((bx[0] + bx[2]) / 2 * 1000).toFixed(1) + ' ' + ((bx[1] + bx[3]) / 2 * pipe.H).toFixed(1) + ')');
+      }
+      pipe.cells.forEach(function (c, i) { c.setAttribute('aria-pressed', i === t ? 'true' : 'false'); });
+      last.detail = key;
     }
 
-    // 3. classification
-    var cls = p >= TM.encEnd;
-    if (last.cls !== cls) {
-      drawMap(pipe.slideVec, P.slide_vector, cls ? P.slide_vector.length : 0, 'seq', 32);
-      setClass(pipe.slideVec, 'on', cls);
-      last.cls = cls;
-    }
+    // 4. prediction
     var res = p >= TM.total;
     if (last.res !== res) {
       pipe.probs.forEach(function (r, i) {
@@ -596,10 +525,7 @@
         r.v.textContent = res ? pct(P.probabilities[i]) : '';
       });
       var best = P.probabilities.indexOf(Math.max.apply(null, P.probabilities));
-      pipe.verdict.textContent = res
-        ? 'Predicted ' + P.classes[best] + ' at ' + seconds(TOTAL) + '. True label ' + P.classes[P.label] + (best === P.label ? ': correct.' : ': wrong.')
-        : (cls ? 'Classifying…' : 'Waiting for the tile features.');
-      setClass(pipe.verdict, 'pending', !res);
+      pipe.verdict.textContent = res ? (best === P.label ? '✓ ' : '✗ ') + P.classes[best] + ', true label ' + P.classes[P.label] : '';
       setClass(pipe.verdict, 'right', res && best === P.label);
       setClass(pipe.verdict, 'wrong', res && best !== P.label);
       last.res = res;
@@ -609,15 +535,16 @@
   // ---------- start ----------
   var h = parseHash();
   if (h.device && T.devices[h.device]) state.device = h.device;
+  readColors();
   buildControls();
   buildPipeline();
   resetRace();
   renderTable();
-  if (h.end) { state.t = maxTotal(); paint(); updateButtons(); }
-  else if (h.t) { state.t = Math.min(maxTotal(), Math.max(0, Number(h.t) || 0)); paint(); updateButtons(); }
+  if (h.end) { state.t = raceEnd(); paint(); updateButtons(); }
+  else if (h.t) { state.t = Math.min(raceEnd(), Math.max(0, Number(h.t) || 0)); paint(); updateButtons(); }
   if (window.matchMedia) {
     var mq = window.matchMedia('(prefers-color-scheme: dark)');
-    var redraw = function () { drawVectors(true); };
+    var redraw = function () { readColors(); last = {}; paint(); };
     if (mq.addEventListener) mq.addEventListener('change', redraw); else if (mq.addListener) mq.addListener(redraw);
   }
 })();
