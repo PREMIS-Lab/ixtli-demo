@@ -432,9 +432,10 @@
     });
     return Math.min(P.k, n);
   }
-  function bestInBatch(b) {
-    var best = b * P.batch;
-    for (var i = b * P.batch; i < Math.min(P.k, (b + 1) * P.batch); i++) if (P.score_rank[i] < P.score_rank[best]) best = i;
+  function bestInBatch(b, upto) {
+    // The tile of best selector score among the tiles of batch b read so far, or null.
+    var best = null, end = Math.min(P.k, (b + 1) * P.batch, upto === undefined ? P.k : upto);
+    for (var i = b * P.batch; i < end; i++) if (best === null || P.score_rank[i] < P.score_rank[best]) best = i;
     return best;
   }
 
@@ -493,10 +494,10 @@
     if (t === null) {
       if (attend) t = TOP_ATT;
       else if (cb >= 0) {
-        t = bestInBatch(cb);
         var b = TM.batches[cb];
+        t = bestInBatch(cb, nRead);
         reveal = p < b.read ? 0 : clamp01((p - b.read) / (b.end - b.read));
-        if (t >= nRead) t = null;
+        if (t === null && cb > 0) { t = bestInBatch(cb - 1); reveal = 1; }   // until the batch's first tile arrives
       }
     } else if (t >= nEnc) reveal = 0;
     var visible = t === null ? 0 : Math.round(reveal * DIM);
