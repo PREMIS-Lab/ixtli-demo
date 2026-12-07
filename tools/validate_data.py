@@ -3,9 +3,10 @@
     python tools/validate_data.py
 
 Checks timings.js and pipeline.js against the format app.js reads, that every image the
-pipeline names exists, is below 300 KB and carries no EXIF, and that docs/demo stays below
+pipeline names exists, is below 512 KB and carries no EXIF, and that docs/demo stays below
 8 MB. Exit code 1 on any problem.
 """
+import base64
 import json
 import os
 import re
@@ -13,7 +14,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, 'docs')
-MAX_IMAGE = 300 * 1024
+MAX_IMAGE = 512 * 1024
 MAX_DEMO = 8 * 1024 * 1024
 STAGES = {'open', 'thumbnail', 'lowres', 'selector', 'tile_read', 'encoder', 'aggregator'}
 
@@ -85,7 +86,7 @@ def check_image(where, src):
         fail(f'{where}: {src} does not exist')
         return
     if os.path.getsize(path) > MAX_IMAGE:
-        fail(f'{where}: {src} is {os.path.getsize(path) // 1024} KB, above 300 KB')
+        fail(f'{where}: {src} is {os.path.getsize(path) // 1024} KB, above 512 KB')
     try:
         from PIL import Image
         with Image.open(path) as im:
@@ -105,36 +106,42 @@ def check_box(where, b):
 
 
 def check_pipeline(p):
-    for k in ('slide_id', 'classes', 'label', 'n_tiles', 'k', 'run', 'thumbnail', 'score_map', 'boxes',
-              'attention', 'probabilities', 'crops', 'slide_vector'):
+    for k in ('slide_id', 'classes', 'label', 'n_tiles', 'k', 'batch', 'run', 'thumbnail', 'score_map', 'tiles',
+              'boxes', 'score_rank', 'attention', 'features', 'probabilities', 'slide_vector'):
         if k not in p:
             fail(f'pipeline: missing {k}')
     if errors:
         return
-    classes = p['classes']
+    classes, k = p['classes'], p['k']
     if not isinstance(p['label'], int) or not 0 <= p['label'] < len(classes):
         fail('pipeline: label must index classes')
+    if not 0 < k <= p['n_tiles']:
+        fail('pipeline: k must be between 1 and n_tiles')
     check_image('pipeline thumbnail', p['thumbnail'].get('src', ''))
     check_image('pipeline score map', p['score_map'])
-    k = p['k']
-    if len(p['boxes']) != k or len(p['attention']) != k:
-        fail(f'pipeline: expected {k} boxes and {k} attention weights')
+    sprites = p['tiles'].get('sprites', [])
+    if len(sprites) * p['batch'] < k or p['tiles'].get('columns', 0) ** 2 != p['batch']:
+        fail('pipeline: one square sprite of `batch` tiles per batch')
+    for src in sprites:
+        check_image('pipeline tiles', src)
+    for name in ('boxes', 'score_rank', 'attention'):
+        if len(p[name]) != k:
+            fail(f'pipeline: expected {k} {name}')
     for b in p['boxes']:
         check_box('pipeline', b)
+    if sorted(p['score_rank']) != list(range(1, k + 1)):
+        fail('pipeline: score_rank must rank the tiles 1..k')
     if abs(sum(p['attention']) - 1) > 1e-3 or min(p['attention']) < 0:
         fail('pipeline: attention must be weights >= 0 that sum to 1')
     if len(p['probabilities']) != len(classes) or abs(sum(p['probabilities']) - 1) > 1e-3:
         fail('pipeline: probabilities must have one value per class and sum to 1')
-    if not 0 < k <= p['n_tiles']:
-        fail('pipeline: k must be between 1 and n_tiles')
-    dims = {len(c.get('features', [])) for c in p['crops']}
-    if len(dims) != 1 or not dims.pop():
-        fail('pipeline: every crop needs a feature vector of the same length')
-    for c in p['crops']:
-        check_image('pipeline crop', c.get('src', ''))
-        check_box('pipeline crop', c.get('box'))
-        if c.get('box') not in p['boxes']:
-            fail(f'pipeline crop {c.get("rank")}: its box is not one of the drawn boxes')
+    f = p['features']
+    try:
+        n = len(base64.b64decode(f['int8_base64'], validate=True))
+    except (KeyError, ValueError):
+        n = -1
+    if n != k * f.get('dim', 0) or not f.get('scale', 0) > 0:
+        fail('pipeline: features must be k x dim int8 values in base64 with a positive scale')
 
 
 def main():

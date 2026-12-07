@@ -71,12 +71,11 @@ def open_page(browser, url, width=1440, scheme='light'):
 def test_auroc_and_megabytes_show_from_the_start(server, browser):
     ctx, page, problems, hosts = open_page(browser, server)
     d = load('timings.js', 'IXTLI_DEMO_TIMINGS')['dataset']
-    assert page.locator('#race-dataset').count() == 0
-    assert page.locator('#summary, #explorer').count() == 0
-    expected = {'ixtli256': ('0.901', '27.5 MB'), 'ixtli4': ('0.871', '\u2248 5 MB*'), 'ats': ('0.880', '27.5 MB'),
-                'zoommil': ('0.891', '143 MB'), 'hdmil': ('0.859', '612 MB'), 'admil': ('0.876', '751 MB'),
-                'eagle': ('0.872', '751 MB'), 'lrmil': ('0.894', '142 MB'), 'full': ('0.900', '751 MB'),
-                'thumbcnn': ('0.646', '4.59 MB')}
+    assert page.locator('.lane').count() == 9
+    assert page.locator('.lane[data-method="ixtli4"]').count() == 0
+    expected = {'ixtli256': ('0.901', '27.5 MB'), 'ats': ('0.880', '27.5 MB'), 'zoommil': ('0.891', '143 MB'),
+                'hdmil': ('0.859', '612 MB'), 'admil': ('0.876', '751 MB'), 'eagle': ('0.872', '751 MB'),
+                'lrmil': ('0.894', '142 MB'), 'full': ('0.900', '751 MB'), 'thumbcnn': ('0.646', '4.59 MB')}
     for key, (auroc, mb) in expected.items():
         lane = f'.lane[data-method="{key}"]'
         assert page.inner_text(f'{lane} .lane-auroc .v') == auroc
@@ -89,33 +88,37 @@ def test_auroc_and_megabytes_show_from_the_start(server, browser):
     ctx.close()
 
 
-def test_gpu_race_shows_the_paper_times(server, browser):
+def test_gpu_race_stops_when_ixtli_is_done(server, browser):
     ctx, page, problems, _ = open_page(browser, server)
-    assert page.inner_text('#race-scale').startswith('Real time')
+    assert page.inner_text('#race-scale') == 'real time'
     page.click('#race-start')
     page.wait_for_timeout(1500)
-    assert 'done' in page.locator('.lane[data-method="ixtli4"]').get_attribute('class')
-    assert 'done' not in page.locator('.lane[data-method="full"]').get_attribute('class')
-    page.click('#race-end')
+    assert 'done' in page.locator('.lane[data-method="thumbcnn"]').get_attribute('class')
+    assert 'done' not in page.locator('.lane[data-method="ixtli256"]').get_attribute('class')
+    page.wait_for_function("document.getElementById('race-start').textContent === 'Replay'", timeout=15000)
+    assert page.inner_text('#race-clock') == '8.55 s'
     gpu = load('timings.js', 'IXTLI_DEMO_TIMINGS')['dataset']['times']['gpu']['methods']
     expected = {'ixtli256': '8.55 s', 'ats': '8.33 s', 'zoommil': '35.7 s', 'hdmil': '43.0 s',
                 'admil': '120 s', 'eagle': '159 s', 'lrmil': '50.7 s', 'full': '185 s', 'thumbcnn': '0.636 s'}
     for key, text in expected.items():
         assert gpu[key]['total'] == float(text.split()[0])
-        assert page.inner_text(f'.lane[data-method="{key}"] .time') == text
-    assert '21.6x faster than full bag' in page.inner_text('.lane[data-method="ixtli256"] .lane-status')
+        lane = page.locator(f'.lane[data-method="{key}"]')
+        assert lane.locator('.lane-status').inner_text() == text
+        assert ('done' in lane.get_attribute('class')) == (gpu[key]['total'] <= 8.55)
+    width = page.evaluate("parseFloat(document.querySelector('.lane[data-method=\"full\"] .cover').style.width)")
+    assert abs(width - 100 * (1 - 8.55 / 185)) < 0.01
     assert problems == []
     ctx.close()
 
 
 def test_cpu_race_is_scaled(server, browser):
     ctx, page, problems, _ = open_page(browser, server + '#device=cpu&end')
-    assert '600x' in page.inner_text('#race-scale')
-    assert re.fullmatch(r'\d+:\d\d:\d\d', page.inner_text('#race-clock'))
-    assert page.inner_text('.lane[data-method="full"] .time') == '22 h 55 min'
-    assert '82,509 s' in page.inner_text('.lane[data-method="full"] .lane-status')
-    assert page.inner_text('.lane[data-method="ixtli4"] .lane-status') == 'not measured'
-    assert page.inner_text('.lane[data-method="ixtli4"] .lane-auroc .v') == '0.871'
+    assert '150' in page.inner_text('#race-scale')
+    assert page.inner_text('#race-clock') == '21 min 7 s'
+    assert page.inner_text('.lane[data-method="full"] .lane-status') == '22 h 55 min'
+    assert page.inner_text('.lane[data-method="thumbcnn"] .lane-status') == '1.99 s'
+    assert 'done' in page.locator('.lane[data-method="thumbcnn"]').get_attribute('class')
+    assert page.locator('.lane.na').count() == 0
     assert problems == []
     ctx.close()
 
@@ -123,34 +126,40 @@ def test_cpu_race_is_scaled(server, browser):
 def test_pipeline_follows_ixtli(server, browser):
     p = load('pipeline.js', 'IXTLI_DEMO_PIPELINE')
     ctx, page, problems, _ = open_page(browser, server)
-    assert page.locator('#pipe-stage circle').count() == p['k'] + 2       # tiles and the two rings
+    assert page.locator('#pipe-stage .boxes circle').count() == p['k']
+    assert page.locator('#pipe-mosaic .cell').count() == p['k']
+    assert page.locator('#pipe-mosaic .cell.in').count() == 0
     assert 'drawn' not in page.get_attribute('#pipe-stage .boxes', 'class')
-    assert page.inner_text('#pipe-steps').count('\n') >= 3
-    assert 'Waiting' in page.inner_text('.verdict')
+    assert page.inner_text('.verdict') == ''
     ctx.close()
 
-    ctx, page, problems, _ = open_page(browser, server + '#t=4.2')       # reading tiles
+    ctx, page, problems, _ = open_page(browser, server + '#t=3.5')       # second batch being read
     assert 'drawn' in page.get_attribute('#pipe-stage .boxes', 'class')
-    n = page.locator('#pipe-stage circle.read').count()
-    assert 0 < n < p['k']
-    assert f'Read {n} of {p["k"]}' in page.inner_text('#pipe-count')
+    n = page.locator('#pipe-mosaic .cell.in').count()
+    assert p['batch'] < n < 2 * p['batch']
+    assert page.locator('#pipe-stage circle.read').count() == n
+    assert 'on' in page.get_attribute('.batch-frame', 'class')
     assert 'active' in page.locator('#pipe-steps li').nth(1).get_attribute('class')
-    assert page.get_attribute('.tile-pic img', 'src').startswith('demo/ixtli/tile_')
-    assert page.inner_text('#pipe-class .verdict') == 'Waiting for the tile features.'
+    assert page.inner_text('.verdict') == ''
     ctx.close()
 
     ctx, page, problems, _ = open_page(browser, server + '#end')
     assert 'attend' in page.get_attribute('#pipe-stage .boxes', 'class')
-    assert page.inner_text('#pipe-class .verdict') == 'Predicted ER+ at 8.55 s. True label ER+: correct.'
+    assert page.locator('#pipe-mosaic .cell.in').count() == p['k']
+    assert page.inner_text('.verdict') == '✓ ER+, true label ER+'
     assert page.inner_text('#pipe-class .prob-row >> nth=1').split()[-1] == f'{p["probabilities"][1] * 100:.1f}%'
-    page.click('#pipe-crops button >> nth=2')
-    assert page.get_attribute('.tile-pic img', 'src') == p['crops'][2]['src']
+    top = max(range(p['k']), key=lambda i: p['attention'][i])
+    assert page.get_attribute(f'#pipe-mosaic .cell >> nth={top}', 'aria-pressed') == 'true'
+    page.click('#pipe-mosaic .cell >> nth=5')
+    page.mouse.move(0, 0)
+    assert page.get_attribute('#pipe-mosaic .cell >> nth=5', 'aria-pressed') == 'true'
+    assert f'{p["attention"][5] * 100:.2f}%' in page.inner_text('.tile-note')
     assert page.locator('#pipe-steps li.done').count() == 4
     assert problems == []
     ctx.close()
 
 
-@pytest.mark.parametrize('width,scheme', [(390, 'light'), (390, 'dark'), (1440, 'dark'), (1440, 'light')])
+@pytest.mark.parametrize('width,scheme', [(390, 'light'), (390, 'dark'), (1440, 'dark'), (1440, 'light'), (820, 'light')])
 def test_layout_has_no_horizontal_scroll(server, browser, width, scheme):
     ctx, page, problems, _ = open_page(browser, server + '#end', width=width, scheme=scheme)
     page.wait_for_timeout(800)

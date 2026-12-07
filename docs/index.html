@@ -8,82 +8,58 @@
 <link rel="stylesheet" href="demo/style.css">
 </head>
 <body>
-<header class="page-head">
-  <div class="wrap">
-    <p class="eyebrow">Interactive companion to a MIDL 2027 submission</p>
-    <h1>Ixtli: thumbnail-guided tile selection for whole-slide image classification</h1>
-    <p class="lede">A whole-slide image (WSI) holds about 15,000 tiles at 20x. Multiple instance learning encodes every one of them, and that encoding dominates the cost. Ixtli looks once at the slide's low-resolution thumbnail with a small U-Net, draws k tiles from the resulting score map, and reads and encodes only those. On TCGA-BRCA ER it matches the full-bag AUROC while encoding 256 tiles.</p>
-    <p class="note">Every number and image on this page was computed beforehand from the submission's measurements and trained models. Nothing runs in your browser.</p>
-  </div>
-</header>
-
 <main class="wrap">
-  <section id="race" aria-labelledby="race-title">
-    <h2 id="race-title">Time per slide on TCGA-BRCA ER</h2>
-    <p class="section-lede">Press Start to replay the measured time each method takes to classify one slide, from opening the file to the prediction. The panel on top follows Ixtli (k = 256) through the same seconds on a real test slide.</p>
+  <header class="page-head">
+    <h1>Ixtli</h1>
+    <p class="sub">Thumbnail-guided tile selection for whole-slide image classification &middot; TCGA-BRCA ER</p>
+  </header>
 
+  <section id="race" aria-label="Time per slide">
     <div class="controls" role="group" aria-label="Race settings">
-      <div class="field">
-        <span id="device-label">Hardware</span>
-        <div class="segmented" role="radiogroup" aria-labelledby="device-label" id="race-device"></div>
-      </div>
-      <div class="buttons">
-        <button type="button" id="race-start" class="primary">Start</button>
-        <button type="button" id="race-end">Skip to end</button>
-        <button type="button" id="race-reset">Reset</button>
-      </div>
-      <div class="clock" aria-live="off"><span class="clock-label">Elapsed</span> <span id="race-clock">0.0 s</span></div>
+      <div class="segmented" role="radiogroup" aria-label="Hardware" id="race-device"></div>
+      <button type="button" id="race-start" class="primary">Start</button>
+      <button type="button" id="race-reset">Reset</button>
+      <div class="clock" aria-live="off"><span id="race-clock">0.0 s</span><span id="race-scale" class="clock-label"></span></div>
     </div>
-    <p id="race-scale" class="scale-note"></p>
 
-    <div id="pipeline" class="pipeline" aria-labelledby="pipeline-title">
-      <div class="pipe-head">
-        <h3 id="pipeline-title">Inside Ixtli, one slide</h3>
-        <p id="pipe-slide" class="meta"></p>
-      </div>
+    <div id="pipeline" class="pipeline" aria-label="Ixtli on one slide">
       <ol id="pipe-steps" class="pipe-steps"></ol>
       <div class="pipe-body">
-        <figure class="pipe-col pipe-slide">
-          <figcaption class="pipe-label"><span class="n">1</span> Select tiles on the thumbnail</figcaption>
+        <figure class="pipe-col">
+          <figcaption class="pipe-label">Slide</figcaption>
           <div id="pipe-stage" class="pipe-stage"></div>
           <p id="pipe-count" class="meta"></p>
         </figure>
-        <figure class="pipe-col pipe-encode">
-          <figcaption class="pipe-label"><span class="n">2</span> Read and encode each tile</figcaption>
-          <div id="pipe-tile" class="pipe-tile"></div>
-          <div id="pipe-crops" class="pipe-crops" role="group" aria-label="Tiles shown"></div>
+        <figure class="pipe-col">
+          <figcaption class="pipe-label">256 tiles at 20x</figcaption>
+          <div id="pipe-mosaic" class="mosaic"></div>
+          <p class="pipe-label sub-label">CONCH v1.5 features</p>
+          <canvas id="pipe-matrix" class="matrix" width="768" height="256" role="img" aria-label="CONCH v1.5 features of the 256 tiles, one row per tile"></canvas>
         </figure>
-        <figure class="pipe-col pipe-classify">
-          <figcaption class="pipe-label"><span class="n">3</span> Classify the slide</figcaption>
+        <figure class="pipe-col">
+          <figcaption class="pipe-label">Tile</figcaption>
+          <div id="pipe-tile" class="pipe-tile"></div>
+          <p class="pipe-label sub-label">Prediction</p>
           <div id="pipe-class" class="pipe-class"></div>
         </figure>
       </div>
-      <p id="pipe-caption" class="caption"></p>
     </div>
 
     <div class="lanes-head" aria-hidden="true">
-      <span>Method</span>
-      <span>Time per slide <em>(fills as it runs)</em> and data read per slide</span>
-      <span>Time</span>
+      <span></span>
+      <span>Time per slide &middot; <span class="mb-key">MB read</span></span>
+      <span></span>
       <span class="r">AUROC</span>
     </div>
     <div id="race-lanes" class="lanes"></div>
     <div id="race-legend" class="legend" aria-label="Legend"></div>
-    <p id="race-caption" class="caption"></p>
     <details class="table-view">
-      <summary>Show the numbers as a table</summary>
+      <summary>Numbers and sources</summary>
       <div id="race-table" class="table-scroll"></div>
+      <p id="race-sources" class="meta"></p>
     </details>
   </section>
 </main>
-
-<footer class="page-foot">
-  <div class="wrap">
-    <p><strong>Sources.</strong> Times come from the submission's Fig. 4 and Fig. E.1: GPU times are medians over 30 test slides of fold 0 on one NVIDIA A100 (40 GB) with three CPU cores; CPU times are medians over 5 slides on three cores of an Intel Xeon Silver 4214R. AUROC is the mean test AUROC over ten folds (Table 1; Table 2 for Ixtli at k = 4). Megabytes read per slide are from Table 1.</p>
-    <p><strong>Slide.</strong> The slide in the top panel is a TCGA-BRCA test slide of fold 0 from the NCI Genomic Data Commons (open access). Its score map, the 256 tiles drawn, their CONCH v1.5 features, the attention weights and the prediction were computed with the trained fold-0 model of the submission.</p>
-    <p>No cookies, no analytics, no external requests.</p>
-  </div>
-</footer>
 
 <script src="demo/data/timings.js"></script>
 <script src="demo/data/pipeline.js"></script>
