@@ -2,49 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ixtli</title>
-<meta name="description" content="Ixtli chooses the tiles to encode from a single pass of a lightweight U-Net over the low-resolution slide thumbnail.">
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="../demo/style.css?v=7">
-<link rel="stylesheet" href="app.css?v=2">
+<meta http-equiv="refresh" content="0; url=https://huggingface.co/spaces/dpulido/ixtli">
+<link rel="canonical" href="https://huggingface.co/spaces/dpulido/ixtli">
 </head>
 <body>
-<main class="wrap">
-  <header class="page-head">
-    <h1>Ixtli: Thumbnail-Guided Tile Selection for Efficient Whole-Slide Image Classification</h1>
-    <p class="sub">Here, we introduce Ixtli, which chooses the tiles to encode from a single pass of a lightweight U-Net over the low-resolution slide thumbnail.  A differentiable relaxation of top-<i>k</i> selection allows the tile selector and classifier to be jointly trained.</p>
-    <p class="sub links">Code and folds for all public datasets are at <a href="https://github.com/PREMIS-Lab/ixtli-MIDL">https://github.com/PREMIS-Lab/ixtli-MIDL</a>.</p>
-  </header>
-
-  <div id="tasks" class="segmented tasks" role="radiogroup" aria-label="Task"></div>
-  <div id="slides" class="cards" role="radiogroup" aria-label="Slide"></div>
-
-  <section class="run">
-    <div class="stage" id="stage"><img class="stage-img" alt=""><canvas class="stage-canvas"></canvas></div>
-    <div class="side">
-      <p id="status" class="status" aria-live="polite"></p>
-      <div id="bar" class="bar" hidden><span></span></div>
-      <div id="result" aria-live="polite"></div>
-      <div class="controls">
-        <span class="meta"><i>k</i></span>
-        <div id="ks" class="segmented" role="radiogroup" aria-label="Number of tiles"></div>
-        <button id="again" type="button" disabled>Sample again</button>
-      </div>
-      <p id="timing" class="meta"></p>
-    </div>
-  </section>
-
-  <section class="tiles-sec">
-    <h2>Sampled tiles</h2>
-    <ol id="tiles" class="tiles"></ol>
-  </section>
-
-  <footer class="meta foot">TCGA: NCI Genomic Data Commons, open access. CAMELYON17: CC0. Models and data: <a href="https://huggingface.co/datasets/premis-lab/ixtli-demo">premis-lab/ixtli-demo</a>. Research use only.</footer>
-</main>
-<script src="config.js?v=2"></script>
-<script src="lib.js?v=2"></script>
-<script src="stage.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<p><a href="https://huggingface.co/spaces/dpulido/ixtli">https://huggingface.co/spaces/dpulido/ixtli</a></p>
 </body>
 </html>
