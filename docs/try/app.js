@@ -9,6 +9,9 @@
   var GRID = L.GRID, DIM = 768, SIDE = 1024, T = 0.5, K_CHOICES = [4, 16, 64, 256], SHOW = 16;
   var VERSION = '?v=2';
   var DATA = L.resolveDataUrl(C.DATA_URL, location).url;
+  var NAMES = { tcga_brca_er: 'TCGA-BRCA ER', tcga_rcc: 'TCGA-RCC', camelyon17: 'CAMELYON17' };
+  function cls(t, c) { return t.classes[c].replace(/-$/, '\u2212'); }
+  function slideName(id) { return /^TCGA-/.test(id) ? id.split('-').slice(0, 3).join('-') : id; }
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -230,18 +233,18 @@
     $('again').disabled = true;
     $('result').textContent = ''; $('timing').textContent = ''; clearTiles();
     stage.setHeat(null); stage.setBoxes([]);
-    stage.setImage(DATA + 'slides/' + task + '/' + slideId + '/thumb.jpg', s.small[0], s.small[1], L.slideName(slideId));
+    stage.setImage(DATA + 'slides/' + task + '/' + slideId + '/thumb.jpg', s.small[0], s.small[1], slideName(slideId));
     try {
-      status('Loading the slide…');
+      status('Loading');
       var unetP = unetOf(task, function (got, total) {
-        if (seq === state.seq) status('Downloading the U-Net (once per task): ' + L.fmtBytes(got) + (total ? ' of ' + L.fmtBytes(total) : ''), total ? got / total : null);
+        if (seq === state.seq) status('U-Net: ' + L.fmtBytes(got) + (total ? ' of ' + L.fmtBytes(total) : ''), total ? got / total : null);
       });
       var e = await loadSlide(task, slideId);
       var unet = await unetP;
       await headOf(task);
       if (seq !== state.seq) return;
       if (!e.map) {
-        status('Running the U-Net on the thumbnail (' + (unet.ep === 'webgpu' ? 'GPU, WebGPU' : 'CPU, WebAssembly') + ')…');
+        status('U-Net: running on the ' + (unet.ep === 'webgpu' ? 'GPU' : 'CPU'));
         var feeds = { thumbnail: { data: e.input.slice(), dims: [1, 3, SIDE, SIDE] } }, r;
         try {
           r = await engine.run('unet:' + task, feeds);
@@ -252,7 +255,7 @@
           var bytes = await fetchBytes('models/' + task + '/unet.onnx');
           unet = await engine.create('unet:' + task, bytes, ['wasm']);
           models[task].unet = Promise.resolve(unet);
-          status('Running the U-Net on the thumbnail (CPU, WebAssembly)…');
+          status('U-Net: running on the CPU');
           r = await engine.run('unet:' + task, feeds);
         }
         e.map = r.outputs.scores.data; e.unetMs = r.ms; e.ep = r.ep;
@@ -262,13 +265,12 @@
       stage.setHeat(L.heatPixels(e.map, e.mask, lohi[0], lohi[1]));
       await classify(seq);
     } catch (err) {
-      if (seq === state.seq) status('Something went wrong: ' + msg(err));
+      if (seq === state.seq) status('Error: ' + msg(err));
     }
   }
 
   async function classify(seq) {
     var e = await loadSlide(state.task, state.slide), k = Math.min(state.k, e.n);
-    status('Classifying from ' + k + ' tiles…');
     var tiles = L.drawTiles(L.tileScores(e.map, e.cells), k, 'sample', T, L.gumbel(e.n));
     var r = await engine.run('head:' + state.task, { features: { data: L.dequantize(e.q, e.scale, tiles, DIM), dims: [k, DIM] } });
     if (seq !== state.seq) return;
@@ -284,7 +286,7 @@
     if (!state.slide) return;
     var seq = ++state.seq;
     $('again').disabled = true;
-    classify(seq).catch(function (err) { if (seq === state.seq) status('Something went wrong: ' + msg(err)); });
+    classify(seq).catch(function (err) { if (seq === state.seq) status('Error: ' + msg(err)); });
   }
 
   // ---- rendering -------------------------------------------------------------------------------
@@ -304,7 +306,7 @@
   }
 
   function markTasks() {
-    segmented($('tasks'), manifest.tasks.map(function (t) { return { value: t.task, label: t.title.split(':')[0] }; }),
+    segmented($('tasks'), manifest.tasks.map(function (t) { return { value: t.task, label: NAMES[t.task] || t.task }; }),
       state.task, function (task) { if (task !== state.task) select(task, taskOf(task).slides[0].short_id); });
   }
 
@@ -321,8 +323,8 @@
       img.alt = '';
       img.loading = 'lazy';
       var txt = el('span', 'card-text');
-      txt.appendChild(el('b', null, L.slideName(s.short_id)));
-      txt.appendChild(el('span', 'meta', t.class_labels[s.label] + ' · ' + L.fmtInt(s.n_tiles) + ' tiles'));
+      txt.appendChild(el('b', null, slideName(s.short_id)));
+      txt.appendChild(el('span', 'meta', cls(t, s.label)));
       b.appendChild(img); b.appendChild(txt);
       b.addEventListener('click', function () { if (s.short_id !== state.slide) select(state.task, s.short_id); });
       root.appendChild(b);
@@ -338,12 +340,12 @@
     var t = taskOf(r.task), best = L.argmax(r.probs), root = $('result');
     root.textContent = '';
     var head = el('p', 'verdict');
-    head.appendChild(el('b', null, t.class_labels[best] + ' ' + L.fmtProb(r.probs[best])));
-    head.appendChild(el('span', 'meta', ' True label: ' + t.class_labels[e.meta.label]));
+    head.appendChild(el('b', null, cls(t, best) + ' ' + L.fmtProb(r.probs[best])));
     root.appendChild(head);
-    t.class_labels.forEach(function (name, c) {
+    root.appendChild(el('p', 'meta truth', 'True label: ' + cls(t, e.meta.label)));
+    t.classes.forEach(function (_, c) {
       var row = el('div', 'prob');
-      row.appendChild(el('span', null, name));
+      row.appendChild(el('span', null, cls(t, c)));
       var bar = el('span', 'pbar'), fill = el('i');
       fill.style.width = (100 * r.probs[c]).toFixed(1) + '%';
       bar.appendChild(fill);
@@ -351,8 +353,8 @@
       row.appendChild(el('span', 'num', L.fmtProb(r.probs[c])));
       root.appendChild(row);
     });
-    $('timing').textContent = 'Read ' + r.k + ' of ' + L.fmtInt(e.n) + ' tiles (' + L.fmtShare(r.k, e.n) + '). U-Net: ' +
-      L.fmtMs(r.unetMs) + ' on ' + (r.ep === 'webgpu' ? 'the GPU' : 'the CPU') + '. Attention head: ' + L.fmtMs(r.headMs) + '.';
+    $('timing').textContent = 'k = ' + r.k + ' of ' + L.fmtInt(e.n) + ' tiles · U-Net ' + L.fmtMs(r.unetMs) +
+      (r.ep === 'webgpu' ? ' (GPU)' : ' (CPU)') + ' · classifier ' + L.fmtMs(r.headMs) + ' · CONCH v1.5 features precomputed';
 
     var w0 = e.meta.level0[0], h0 = e.meta.level0[1], s0 = e.meta.tile_size_level0, wmax = Math.max.apply(null, r.weights);
     stage.setBoxes(r.tiles.map(function (i, j) {

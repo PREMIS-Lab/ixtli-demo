@@ -17,8 +17,8 @@
 .status { min-height: 1.4em; margin: 0 0 8px; color: var(--ink-2); }
 .bar { height: 4px; margin-bottom: 12px; overflow: hidden; border-radius: 2px; background: var(--track); }
 .bar span { display: block; width: 0; height: 100%; background: var(--accent); }
-.verdict { margin: 0 0 12px; font-size: 1.5rem; }
-.verdict .meta { margin-left: 8px; font-size: 0.85rem; }
+.verdict { margin: 0; font-size: 1.5rem; }
+.truth { margin: 4px 0 12px; font-size: 0.9rem; }
 .prob { display: grid; grid-template-columns: 10em 1fr 4em; gap: 10px; align-items: center; margin: 6px 0; font-size: 0.9rem; }
 .pbar { height: 8px; overflow: hidden; border-radius: 4px; background: var(--track); }
 .pbar i { display: block; height: 100%; background: var(--accent); }

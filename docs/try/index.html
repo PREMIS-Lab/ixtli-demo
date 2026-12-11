@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ixtli: try it</title>
-<meta name="description" content="Ixtli classifies a whole-slide image from a few tiles chosen on its thumbnail. This page runs it in your browser on public slides.">
+<title>Ixtli</title>
+<meta name="description" content="Ixtli chooses the tiles to encode from a single pass of a lightweight U-Net over the low-resolution slide thumbnail.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../demo/style.css?v=7">
 <link rel="stylesheet" href="app.css?v=2">
@@ -12,9 +12,9 @@
 <body>
 <main class="wrap">
   <header class="page-head">
-    <h1>Ixtli</h1>
-    <p class="sub">Pick a slide. Your browser runs the U-Net on the slide's thumbnail, draws k tiles from its scores and classifies the slide from those tiles with the attention head. Only the tile features (CONCH v1.5) are precomputed: the encoder's weights cannot be shared.</p>
-    <p class="sub links"><a href="https://github.com/PREMIS-Lab/ixtli">Code</a> · <a href="https://github.com/PREMIS-Lab/ixtli-MIDL">Experiments</a> · <a href="../">Speed comparison</a></p>
+    <h1>Ixtli: Thumbnail-Guided Tile Selection for Efficient Whole-Slide Image Classification</h1>
+    <p class="sub">Here, we introduce Ixtli, which chooses the tiles to encode from a single pass of a lightweight U-Net over the low-resolution slide thumbnail.  A differentiable relaxation of top-<i>k</i> selection allows the tile selector and classifier to be jointly trained.</p>
+    <p class="sub links">Code and folds for all public datasets are at <a href="https://github.com/PREMIS-Lab/ixtli-MIDL">https://github.com/PREMIS-Lab/ixtli-MIDL</a>.</p>
   </header>
 
   <div id="tasks" class="segmented tasks" role="radiogroup" aria-label="Task"></div>
@@ -27,20 +27,20 @@
       <div id="bar" class="bar" hidden><span></span></div>
       <div id="result" aria-live="polite"></div>
       <div class="controls">
-        <span class="meta">Tiles</span>
+        <span class="meta"><i>k</i></span>
         <div id="ks" class="segmented" role="radiogroup" aria-label="Number of tiles"></div>
-        <button id="again" type="button" disabled>Draw again</button>
+        <button id="again" type="button" disabled>Sample again</button>
       </div>
       <p id="timing" class="meta"></p>
     </div>
   </section>
 
   <section class="tiles-sec">
-    <h2>Tiles with the most attention</h2>
+    <h2>Sampled tiles</h2>
     <ol id="tiles" class="tiles"></ol>
   </section>
 
-  <footer class="meta foot">Slides from TCGA (NCI Genomic Data Commons, open access) and CAMELYON17 (CC0). Models and data: <a href="https://huggingface.co/datasets/premis-lab/ixtli-demo">premis-lab/ixtli-demo</a>. Research use only, not for diagnosis.</footer>
+  <footer class="meta foot">TCGA: NCI Genomic Data Commons, open access. CAMELYON17: CC0. Models and data: <a href="https://huggingface.co/datasets/premis-lab/ixtli-demo">premis-lab/ixtli-demo</a>. Research use only.</footer>
 </main>
 <script src="config.js?v=2"></script>
 <script src="lib.js?v=2"></script>
