@@ -1,0 +1,39 @@
+/* The Try page, on top of ../demo/style.css (fonts, colours, light and dark). */
+.page-head .sub { max-width: 72ch; line-height: 1.5; margin: 8px 0; }
+.links a { color: var(--accent); }
+
+.tasks { margin: 18px 0 12px; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.card { display: flex; align-items: center; gap: 10px; padding: 8px; text-align: left; background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; }
+.card[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card img { flex: none; width: 56px; height: 56px; object-fit: contain; background: #fff; border-radius: 6px; }
+.card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card-text b { font-size: 0.9rem; }
+
+.run { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 28px; align-items: start; margin: 22px 0; }
+.stage { --ar: 1; position: relative; width: min(100%, calc(70vh * var(--ar))); aspect-ratio: var(--ar); overflow: hidden; border-radius: 8px; background: var(--track); }
+.stage-img, .stage-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+
+.status { min-height: 1.4em; margin: 0 0 8px; color: var(--ink-2); }
+.bar { height: 4px; margin-bottom: 12px; overflow: hidden; border-radius: 2px; background: var(--track); }
+.bar span { display: block; width: 0; height: 100%; background: var(--accent); }
+.verdict { margin: 0 0 12px; font-size: 1.5rem; }
+.verdict .meta { margin-left: 8px; font-size: 0.85rem; }
+.prob { display: grid; grid-template-columns: 10em 1fr 4em; gap: 10px; align-items: center; margin: 6px 0; font-size: 0.9rem; }
+.pbar { height: 8px; overflow: hidden; border-radius: 4px; background: var(--track); }
+.pbar i { display: block; height: 100%; background: var(--accent); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0 8px; }
+
+.tiles-sec h2 { margin: 8px 0 12px; font-size: 1rem; }
+.tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tiles li { display: flex; flex-direction: column; gap: 4px; }
+.tiles img { display: block; width: 100%; aspect-ratio: 1; border-radius: 4px; background: var(--track); }
+.foot { margin: 28px 0 40px; }
+
+@media (max-width: 800px) {
+  .run { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.foot a { color: var(--accent); }
