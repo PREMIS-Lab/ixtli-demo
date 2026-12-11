@@ -1444,7 +1444,6 @@
       span.parentNode.replaceChild(a, span);
     }
     if (C.PAPER_URL) toLink('link-paper', C.PAPER_URL, 'Paper: MIDL 2027, under review');
-    if (C.COLAB_URL) toLink('link-colab', C.COLAB_URL, 'Train it yourself: Colab notebook');
     $('link-code').href = $('link-code-2').href = C.CODE_URL;
     $('link-lab').href = C.LAB_URL;
     $('link-exp').href = C.EXPERIMENTS_URL;

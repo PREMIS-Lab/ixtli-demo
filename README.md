@@ -64,7 +64,7 @@ Ixtli then classifies the slide in the browser. The steps:
 
 ```
 docs/try/index.html    the page
-docs/try/config.js     DATA_URL (the one pointer to the data), COLAB_URL, onnxruntime-web URL
+docs/try/config.js     DATA_URL (the one pointer to the data), onnxruntime-web URL
 docs/try/try.js        the app: slides, draw, head, gallery, selector run, own image
 docs/try/lib.js        pure helpers: float16, top-k, Gumbel draw, tile scores, colours
 docs/try/stage.js      the slide view: thumbnail, heat map and tile boxes on a canvas
@@ -74,7 +74,7 @@ tools/serve_range.py   local server with HTTP Range and CORS, for the page and a
 tests/e2e/test_try.py  browser tests on an export
 ```
 
-The data are not in this repository. `DATA_URL` points to the Hugging Face dataset that holds them. Data root layout:
+The data are not in this repository. `DATA_URL` points to the Hugging Face dataset that holds them, [premis-lab/ixtli-demo](https://huggingface.co/datasets/premis-lab/ixtli-demo). Data root layout:
 
 | Path | Content |
 | --- | --- |

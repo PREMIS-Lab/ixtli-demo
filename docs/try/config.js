@@ -2,10 +2,8 @@
    ?data=<url> overrides it for local testing (same origin, localhost or Hugging Face only). */
 window.IXTLI_TRY_CONFIG = Object.freeze({
   // Root of the exported data: manifest.json, models/<task>/, slides/<task>/<slide>/.
-  DATA_URL: 'https://huggingface.co/datasets/PREMIS-Lab/ixtli-demo/resolve/main/',
+  DATA_URL: 'https://huggingface.co/datasets/premis-lab/ixtli-demo/resolve/main/',
 
-  // Colab notebook to train Ixtli yourself. Placeholder: empty until the notebook is public.
-  COLAB_URL: '',
   // The paper. Empty while it is under review (the page then shows the venue as plain text).
   PAPER_URL: '',
   CODE_URL: 'https://github.com/PREMIS-Lab/ixtli',
