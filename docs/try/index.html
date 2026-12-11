@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ixtli: try it</title>
+<meta name="description" content="Run Ixtli in your browser: it classifies a whole-slide image from a few tiles chosen on the slide's thumbnail.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../demo/style.css?v=7">
+<link rel="stylesheet" href="try.css?v=1">
+</head>
+<body>
+<main class="wrap try">
+  <header class="page-head try-head">
+    <h1>Ixtli: try it</h1>
+    <p class="lede">A whole-slide image is a scan of a tissue slide, so large that it is cut into thousands of small tiles. Reading every tile is slow. Ixtli looks at one small picture of the whole slide, picks a few tiles worth reading, and makes its prediction from those tiles alone. Pick a slide below and see it work, live in your browser.</p>
+    <nav class="links" aria-label="About Ixtli">
+      <span id="link-paper">Paper: MIDL 2027, under review</span>
+      <a id="link-code" href="https://github.com/PREMIS-Lab/ixtli">Code: PREMIS-Lab/ixtli</a>
+      <span id="link-colab">Train it yourself: Colab notebook coming soon</span>
+      <a href="../">Race page: how fast it runs</a>
+    </nav>
+  </header>
+
+  <noscript><p class="note">This demo runs in your browser and needs JavaScript.</p></noscript>
+
+  <section id="pick" aria-labelledby="pick-title">
+    <div class="sec-head">
+      <h2 id="pick-title">Pick a slide</h2>
+      <p class="sec-lede">Three tasks, four public test slides each. The models never saw them in training.</p>
+    </div>
+    <div id="task-tabs" class="segmented tabs" role="radiogroup" aria-label="Task"></div>
+    <p id="task-note" class="task-note"></p>
+    <div id="slide-cards" class="cards" role="radiogroup" aria-label="Slide"></div>
+    <p id="pick-error" class="note" role="alert" hidden></p>
+  </section>
+
+  <section id="run" class="run" aria-labelledby="slide-title">
+    <div class="run-head">
+      <h2 id="slide-title">Loading the demo slides</h2>
+      <p id="slide-meta" class="meta"></p>
+    </div>
+
+    <div class="run-grid">
+      <figure class="viewer" id="viewer">
+        <div class="stage" id="stage">
+          <img class="stage-img" id="stage-img" alt="">
+          <canvas class="stage-canvas" id="stage-canvas" role="img" aria-label="Score map and drawn tiles"></canvas>
+        </div>
+        <div class="pop" id="tile-pop" hidden>
+          <div class="pop-pic"><img id="pop-img" alt=""></div>
+          <p class="pop-main" id="pop-main"></p>
+          <p class="pop-sub meta" id="pop-sub"></p>
+        </div>
+        <div class="viewer-bar">
+          <label class="check"><input type="checkbox" id="heat-toggle" checked> Score map</label>
+          <label class="range">Opacity <input type="range" id="heat-opacity" min="0" max="100" step="5" value="55"></label>
+          <span class="ramp" aria-hidden="true"><span>low</span><i></i><span>high</span></span>
+        </div>
+        <figcaption class="meta">Colors show the U&#8209;Net's score for each part of the slide. White boxes are the tiles drawn: the more attention a tile got, the brighter its box. Hover over or tap a box to see the tile.<span id="stage-dark" hidden> Black areas are glass the scanner skipped; they hold no tiles.</span></figcaption>
+      </figure>
+
+      <div class="result" id="result">
+        <h3 class="result-title">Prediction</h3>
+        <p id="verdict" class="verdict" aria-live="polite"></p>
+        <div id="probs" class="probs"></div>
+        <p id="read-line" class="read-line"></p>
+        <div id="load-progress" class="status" hidden>
+          <p id="load-progress-text"></p>
+          <progress id="load-progress-bar" max="1" value="0"></progress>
+        </div>
+        <p id="result-error" class="note" role="alert" hidden></p>
+        <div class="controls run-controls">
+          <div class="ctl">
+            <span class="ctl-label" id="k-label">Tiles to read</span>
+            <div id="k-group" class="segmented" role="radiogroup" aria-labelledby="k-label"></div>
+          </div>
+          <div class="ctl">
+            <span class="ctl-label" id="rule-label">How to pick them</span>
+            <div class="ctl-row">
+              <div id="rule-group" class="segmented" role="radiogroup" aria-labelledby="rule-label"></div>
+              <button type="button" id="draw-again" class="primary">Draw again</button>
+            </div>
+          </div>
+        </div>
+        <p id="rule-note" class="meta rule-note"></p>
+        <dl id="refs" class="refs"></dl>
+        <p id="timing" class="meta timing"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="tiles" aria-labelledby="tiles-title">
+    <div class="sec-head">
+      <h2 id="tiles-title">The tiles Ixtli read</h2>
+      <p class="sec-lede">Sorted by attention, highest first. Attention is how much each tile counts in the prediction; the weights add up to 100%.</p>
+    </div>
+    <ol id="gallery" class="gallery"></ol>
+    <p id="gallery-note" class="note quiet" hidden></p>
+    <button type="button" id="gallery-more" hidden></button>
+  </section>
+
+  <section id="selector" aria-labelledby="selector-title">
+    <div class="sec-head">
+      <h2 id="selector-title">Run the selector in your browser</h2>
+      <p class="sec-lede">The score map above was computed ahead of time, so it appears at once. You can also download the U&#8209;Net, the network that makes the map, and run it here on this slide's thumbnail. It uses your graphics card through WebGPU when the browser offers it, and WebAssembly (WASM) on the processor otherwise.</p>
+    </div>
+    <div class="controls">
+      <button type="button" id="unet-run" class="primary">Run the U&#8209;Net on this slide</button>
+      <span id="unet-size" class="meta"></span>
+    </div>
+    <div id="unet-progress" class="status" hidden>
+      <p id="unet-progress-text"></p>
+      <progress id="unet-progress-bar" max="1" value="0"></progress>
+    </div>
+    <p id="unet-status" class="unet-status" aria-live="polite"></p>
+  </section>
+
+  <section id="own" aria-labelledby="own-title">
+    <div class="sec-head">
+      <h2 id="own-title">Try your own slide</h2>
+      <p class="sec-lede">Drop a picture of a whole slide. The page stretches it to 1024 × 1024 pixels, runs the U&#8209;Net of the task you choose, and shows where Ixtli would look. Nothing is uploaded: everything runs in your browser.</p>
+    </div>
+    <p class="note">This shows where Ixtli would look, not a diagnosis. A prediction needs the tile encoder, CONCH v1.5. It is a gated model that cannot be shared, so it cannot run here.</p>
+    <div class="controls own-controls">
+      <div class="ctl">
+        <span class="ctl-label" id="own-task-label">U&#8209;Net of</span>
+        <div id="own-task" class="segmented" role="radiogroup" aria-labelledby="own-task-label"></div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-label" id="own-k-label">Spots to mark</span>
+        <div id="own-k" class="segmented" role="radiogroup" aria-labelledby="own-k-label"></div>
+      </div>
+    </div>
+    <label class="drop" id="own-drop">
+      <input type="file" id="own-file" accept="image/*,.tif,.tiff" class="visually-hidden">
+      <span class="drop-main">Drop an image here, or <span class="drop-link">choose a file</span></span>
+      <span class="meta">PNG, JPEG or WebP, any size. TIFF works if your browser can open it.</span>
+    </label>
+    <p class="meta hint">To get a thumbnail: in QuPath, use File › Export images with a downsample of 32 or more. With OpenSlide in Python: <code>openslide.OpenSlide("slide.svs").get_thumbnail((2048, 2048)).save("thumb.png")</code>. The picture should show the whole slide at low magnification, on a white background.</p>
+    <div id="own-progress" class="status" hidden>
+      <p id="own-progress-text"></p>
+      <progress id="own-progress-bar" max="1" value="0"></progress>
+    </div>
+    <p id="own-status" class="unet-status" aria-live="polite"></p>
+    <figure class="viewer own-viewer" id="own-viewer" hidden>
+      <div class="stage" id="own-stage">
+        <img class="stage-img" id="own-img" alt="">
+        <canvas class="stage-canvas" id="own-canvas" role="img" aria-label="Score map of your image"></canvas>
+      </div>
+      <div class="viewer-bar">
+        <label class="check"><input type="checkbox" id="own-heat-toggle" checked> Score map</label>
+        <label class="range">Opacity <input type="range" id="own-heat-opacity" min="0" max="100" step="5" value="55"></label>
+        <span class="ramp" aria-hidden="true"><span>low</span><i></i><span>high</span></span>
+      </div>
+      <figcaption id="own-caption" class="meta"></figcaption>
+    </figure>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="sec-head">
+      <h2 id="how-title">How it works</h2>
+    </div>
+    <ol class="steps">
+      <li><span class="step-n">1</span><b>Thumbnail</b><span>The whole slide, squeezed into one 1024 × 1024 picture.</span></li>
+      <li><span class="step-n">2</span><b>U&#8209;Net scores every tile</b><span>A U&#8209;Net, an image-to-image network, gives each tile a score.</span></li>
+      <li><span class="step-n">3</span><b>Draw k tiles</b><span>A random draw that favors high scores, with chances softmax(score / 0.5).</span></li>
+      <li><span class="step-n">4</span><b>Encode only those tiles and classify</b><span>CONCH v1.5 turns each tile into 768 numbers; an attention head weighs them and predicts.</span></li>
+    </ol>
+    <p class="how-note">The selector (steps 2 and 3) and the head (step 4) were trained together, end to end. <b>Live in your browser:</b> the draw and the attention head, and the U&#8209;Net when you ask for it. <b>Precomputed:</b> the CONCH v1.5 features of every tile. The encoder is a gated model that cannot be shared, and it is too heavy for a browser.</p>
+  </section>
+
+  <footer class="foot" aria-labelledby="foot-title">
+    <h2 id="foot-title" class="visually-hidden">Sources and citation</h2>
+    <div class="foot-grid">
+      <div>
+        <h3>Data</h3>
+        <ul id="sources" class="sources"></ul>
+        <p class="meta" id="data-origin"></p>
+      </div>
+      <div>
+        <h3>Models</h3>
+        <p>Research use only, not for diagnosis.</p>
+        <p class="meta">Each model is the cross-validation fold with the best validation AUROC; the slides come from that fold's test set.</p>
+      </div>
+    </div>
+    <h3>How to cite</h3>
+    <p class="meta">Placeholder until the paper is published.</p>
+    <pre class="bibtex" tabindex="0">@inproceedings{pulidoarias2027ixtli,
+  title     = {Ixtli: Thumbnail-Guided Tile Selection for Efficient
+               Whole-Slide Image Classification},
+  author    = {Pulido-Arias and others},
+  booktitle = {Medical Imaging with Deep Learning (MIDL)},
+  year      = {2027},
+  note      = {Under review}
+}</pre>
+    <p class="foot-links"><a id="link-lab" href="https://github.com/PREMIS-Lab">PREMIS lab</a> · <a id="link-code-2" href="https://github.com/PREMIS-Lab/ixtli">Code</a> · <a id="link-exp" href="https://github.com/PREMIS-Lab/ixtli-MIDL">Experiments</a> · <a href="../">Race page</a></p>
+  </footer>
+</main>
+
+<script src="config.js?v=1"></script>
+<script src="lib.js?v=1"></script>
+<script src="stage.js?v=1"></script>
+<script src="try.js?v=1"></script>
+</body>
+</html>
